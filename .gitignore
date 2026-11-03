@@ -1,0 +1,58 @@
+# Python environments and generated files
+.venv*/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Local secrets and credentials
+.env
+.env.*
+!.env.example
+.aws/
+credentials*
+secrets*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.der
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+.coverage*
+.mypy_cache/
+.ruff_cache/
+
+# Local files and generated research outputs
+.DS_Store
+tmp/
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+report/
+output/
+results/
+
+# Assignment planning and superseded exploratory work
+/FINAL_PROJECT_PLAN.md
+/report/methodology.md
+/configs/
+/experiments/inverted_pendulum.py
+/experiments/noise_analysis.py
+/experiments/reacher.py
+/experiments/sample_efficiency.py
+/notebooks/01_paper_reproduction.ipynb
+/notebooks/02_inverted_pendulum.ipynb
+/notebooks/03_reacher.ipynb
+/notebooks/04_numerical_analysis.ipynb
+/notebooks/reproduction.ipynb
+/src/regularized_dmdc.py
+/tests/test_regularization.py
