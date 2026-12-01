@@ -25,6 +25,8 @@ test('single-page research site, live Pendulum worker, controls, and published v
   await page.waitForTimeout(300);
   const toggle = page.getByTestId('simulation-toggle');
   if ((await toggle.innerText()).includes('Start simulation')) await toggle.click();
+  await page.waitForTimeout(500);
+  console.log('simulation button/status:', await toggle.innerText(), await page.locator('.status').innerText());
   await expect(toggle).toHaveText(/Pause simulation/);
   const angle = page.getByTestId('live-angle');
   await expect.poll(async () => Number((await angle.textContent()).match(/-?\d+\.\d+/)?.[0]), { timeout: 180_000 }).not.toBe(0.7);
