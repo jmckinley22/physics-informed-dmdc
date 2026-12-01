@@ -11,7 +11,7 @@ const maxSteps = 1000;
 async function initialize() {
   if (!mujoco) {
     mujoco = await loadMujoco({locateFile: (name) => name.endsWith('.wasm')
-      ? wasmAssetUrl
+      ? wasmUrl
       : name});
   }
   if (!model) {
