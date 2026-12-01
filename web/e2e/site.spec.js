@@ -40,7 +40,7 @@ test('single-page research site, live Pendulum worker, controls, and published v
   await torque.focus();
   await torque.press('ArrowRight');
   await expect(torque).toHaveValue('0.05');
-  await expect(page.getByText(/torque 0.05/)).toBeVisible();
+  await expect(page.locator('.status')).toContainText(/torque 0.05/);
 
   await toggle.click();
   await expect(toggle).toHaveText(/Start simulation/);
