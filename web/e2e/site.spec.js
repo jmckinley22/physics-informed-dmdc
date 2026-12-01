@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 test('single-page research site, live Pendulum worker, controls, and published viewers', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('requestfailed', request => console.log('request failed:', request.url(), request.failure()?.errorText));
   await page.goto('/');
 
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Learning the dynamics');
