@@ -9,4 +9,5 @@ export const experiments=[
  {id:'selection',title:'Model selection under mismatch',system:'Pendulum-v1',regime:'Structural mismatch',description:'Compare refitting at each drag level with frozen nominal coefficients.',figure:'mismatch_selection.png',group:'drag'}
 ];
 export const publishedStatus='Published experiment export';
-export async function loadPublished(){const base=import.meta.env.BASE_URL;const [metrics,trajectory,models,selection,coverage]=await Promise.all(['published_metrics.json','representative_trajectory.json','model_metrics.json','model_selection.json','coverage_0_0.5_refit_Corrected_physics_validation.json'].map(x=>fetch(`${base}assets/${x}`).then(r=>r.json())));return{metrics:metrics.rows,trajectory,models:models.rows,selection:selection.rows,coverage};}
+export async function loadPublished(){const response=await fetch(`${import.meta.env.BASE_URL}assets/published_metrics.json`);if(!response.ok)throw Error(`Published metrics unavailable (${response.status})`);const metrics=await response.json();return{metrics:metrics.rows};}
+export async function loadCoverage(){const response=await fetch(`${import.meta.env.BASE_URL}assets/coverage_0_0.5_refit_Corrected_physics_validation.json`);if(!response.ok)throw Error(`Published reliability data unavailable (${response.status})`);return response.json();}

@@ -9,7 +9,11 @@ test('single-page research site, real MuJoCo experiment, live graphs, and publis
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Learning the dynamics');
   await expect(page.getByText('STATIC SITE · NO SIGN IN')).toBeVisible();
   await expect(page.locator('header nav')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Research, with context.' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Open the live MuJoCo experiment/ })).toBeVisible();
+  const results = page.locator('#experiment-explorer');
+  await expect(results).not.toHaveAttribute('open', '');
+  await results.locator('summary').click();
+  await page.locator('details.more-research > summary').click();
   const paperFigure = page.getByAltText('Pendulum prediction');
   await expect(paperFigure).toBeVisible();
   await expect.poll(() => paperFigure.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
