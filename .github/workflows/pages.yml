@@ -30,7 +30,7 @@ jobs:
         working-directory: web
         env:
           NPM_CONFIG_FUND: 'false'
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
         working-directory: web
       - name: Validate exported research assets
         run: |
