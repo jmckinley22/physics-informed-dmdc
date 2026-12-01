@@ -1,0 +1,12 @@
+export const experiments=[
+ {id:'pendulum-local',title:'Pendulum · local regime',system:'Pendulum-v1',regime:'Local',description:'Small-angle identification and prediction around the controlled operating region.',figure:'pendulum_local_trajectory_prediction.png',group:'prediction'},
+ {id:'pendulum-broad',title:'Pendulum · broad regime',system:'Pendulum-v1',regime:'Broad',description:'Generalization when training trajectories span a wider nonlinear state range.',figure:'pendulum_broad_trajectory_prediction.png',group:'prediction'},
+ {id:'cartpole-local',title:'InvertedPendulum · local regime',system:'InvertedPendulum-v5',regime:'Local',description:'MuJoCo benchmark results from the original Gymnasium environment.',figure:'cartpole_local_trajectory_prediction.png',group:'prediction',browser:false},
+ {id:'noise',title:'Measurement noise',system:'Pendulum + InvertedPendulum',regime:'Robustness',description:'How observation noise changes prediction error and required sample size.',figure:'physics_noise_rmse.png',group:'noise'},
+ {id:'control',title:'Closed loop stabilization',system:'Both systems',regime:'Control',description:'Learned and reference controllers under the source experiment protocol.',figure:'Pendulum-v1_control_costs.png',group:'control'},
+ {id:'drag',title:'Unmodeled nonlinear drag',system:'Pendulum-v1',regime:'Structural mismatch',description:'Validation reliability as quadratic drag changes between training and deployment.',figure:'mismatch_reliability.png',group:'drag'},
+ {id:'disturbance',title:'Physical disturbances',system:'Both systems',regime:'Robustness',description:'Impulse and sustained disturbance recovery, with original experiment measurements.',figure:'physical_disturbance_survival.png',group:'disturbance'},
+ {id:'selection',title:'Model selection under mismatch',system:'Pendulum-v1',regime:'Structural mismatch',description:'Compare refitting at each drag level with frozen nominal coefficients.',figure:'mismatch_selection.png',group:'drag'}
+];
+export const publishedStatus='Published experiment export';
+export async function loadPublished(){const base=import.meta.env.BASE_URL;const [metrics,trajectory,models,selection,coverage]=await Promise.all(['published_metrics.json','representative_trajectory.json','model_metrics.json','model_selection.json','coverage_0_0.5_refit_Corrected_physics_validation.json'].map(x=>fetch(`${base}assets/${x}`).then(r=>r.json())));return{metrics:metrics.rows,trajectory,models:models.rows,selection:selection.rows,coverage};}
