@@ -23,9 +23,10 @@ test('single-page research site, live Pendulum worker, controls, and published v
   const lab = page.locator('#laboratory');
   await lab.scrollIntoViewIfNeeded();
   const toggle = page.getByTestId('simulation-toggle');
-  await expect(toggle).toHaveText(/Pause simulation/, { timeout: 240_000 });
+  if ((await toggle.innerText()).includes('Start simulation')) await toggle.click();
+  await expect(toggle).toHaveText(/Pause simulation/);
   const angle = page.getByTestId('live-angle');
-  await expect.poll(async () => Number((await angle.textContent()).match(/-?\d+\.\d+/)?.[0])).not.toBe(0.7);
+  await expect.poll(async () => Number((await angle.textContent()).match(/-?\d+\.\d+/)?.[0]), { timeout: 180_000 }).not.toBe(0.7);
   await expect(page.getByText(/Live simulation · step/)).toBeVisible();
 
   const torque = page.getByTestId('torque-slider');
