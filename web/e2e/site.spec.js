@@ -10,6 +10,7 @@ test('single-page research site, real MuJoCo experiment, live graphs, and publis
   await expect(page.getByText('STATIC SITE · NO SIGN IN')).toBeVisible();
   await expect(page.locator('header nav')).toHaveCount(0);
   await expect(page.getByRole('link', { name: /Open the live MuJoCo experiment/ })).toBeVisible();
+  await expect(page.getByText('Not initialized')).toBeVisible();
   const results = page.locator('#experiment-explorer');
   await expect(results).not.toHaveAttribute('open', '');
   await results.locator('summary').click();
@@ -17,7 +18,6 @@ test('single-page research site, real MuJoCo experiment, live graphs, and publis
   const paperFigure = page.getByAltText('Pendulum prediction');
   await expect(paperFigure).toBeVisible();
   await expect.poll(() => paperFigure.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
-  await expect(page.getByText('Not initialized')).toBeVisible();
 
   await page.getByRole('button', { name: 'Drag', exact: true }).click();
   await expect(page.getByRole('button', { name: /Unmodeled nonlinear drag/ })).toBeVisible();
