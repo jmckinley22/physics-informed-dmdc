@@ -9,7 +9,7 @@ test('single-page research site, live Pendulum worker, controls, and published v
   await expect(page.getByText('STATIC SITE · NO SIGN IN')).toBeVisible();
   await expect(page.locator('header nav')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Research, with context.' })).toBeVisible();
-  const paperFigure = page.getByAltText('Local pendulum prediction');
+  const paperFigure = page.getByAltText('Pendulum prediction');
   await expect(paperFigure).toBeVisible();
   await expect.poll(() => paperFigure.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
   await expect(page.getByText('Not initialized')).toBeVisible();
