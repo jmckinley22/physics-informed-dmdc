@@ -22,6 +22,7 @@ test('single-page research site, live Pendulum worker, controls, and published v
 
   const lab = page.locator('#laboratory');
   await lab.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
   const toggle = page.getByTestId('simulation-toggle');
   if ((await toggle.innerText()).includes('Start simulation')) await toggle.click();
   await expect(toggle).toHaveText(/Pause simulation/);
