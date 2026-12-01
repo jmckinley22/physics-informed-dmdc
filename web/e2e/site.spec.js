@@ -4,7 +4,7 @@ test('single-page research site, real MuJoCo experiment, live graphs, and publis
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('requestfailed', request => console.log('request failed:', request.url(), request.failure()?.errorText));
-  await page.goto('/?e2e=1');
+  await page.goto('/physics-informed-dmdc/?e2e=1', {waitUntil:'networkidle'});
 
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Learning the dynamics');
   await expect(page.getByText('STATIC SITE · NO SIGN IN')).toBeVisible();
