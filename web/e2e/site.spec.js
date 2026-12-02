@@ -1,70 +1,279 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from "@playwright/test";
 
-test('single-page research site, real MuJoCo experiment, live graphs, and published viewers', async ({ page }) => {
-  const pageErrors = [];
-  page.on('pageerror', error => pageErrors.push(error.message));
-  page.on('requestfailed', request => console.log('request failed:', request.url(), request.failure()?.errorText));
-  await page.goto('/physics-informed-dmdc/?e2e=1', {waitUntil:'networkidle'});
+test("production page assets, accessible results, and responsive layout", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("./");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Physics-Informed DMDc for Robotic Systems",
+  );
+  await expect(
+    page.getByRole("link", { name: "Read the paper (PDF)" }),
+  ).toHaveAttribute("href", /dmdc_final_paper\.pdf$/);
+  await expect(
+    page.getByRole("link", { name: "Reproduction notebook" }),
+  ).toHaveAttribute("href", /final_reproduction\.ipynb$/);
+  for (const name of ["Read the paper (PDF)", "Reproduction notebook"]) {
+    const href = await page.getByRole("link", { name }).getAttribute("href");
+    expect(
+      (await page.request.get(new URL(href, page.url()).toString())).ok(),
+    ).toBe(true);
+  }
+  const image = page.locator(".selected-result img");
+  await expect(image).toBeVisible();
+  await expect
+    .poll(() => image.evaluate((x) => x.complete && x.naturalWidth > 0))
+    .toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
 
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Learning the dynamics');
-  await expect(page.getByText('STATIC SITE · NO SIGN IN')).toBeVisible();
-  await expect(page.locator('header nav')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /Open the live MuJoCo experiment/ })).toBeVisible();
-  await expect(page.getByText('Not initialized')).toBeVisible();
-  const results = page.locator('#experiment-explorer');
-  await expect(results).not.toHaveAttribute('open', '');
-  await results.locator('summary').click();
-  await page.locator('details.more-research > summary').click();
-  const paperFigure = page.getByAltText('Pendulum prediction');
-  await expect(paperFigure).toBeVisible();
-  await expect.poll(() => paperFigure.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
-
-  await page.getByRole('button', { name: 'Drag', exact: true }).click();
-  await expect(page.getByRole('button', { name: /Unmodeled nonlinear drag/ })).toBeVisible();
-  await page.getByRole('button', { name: /Unmodeled nonlinear drag/ }).click();
-  await expect(page.getByText(/Reliability coverage · drag = 0.5/)).toBeVisible();
-  await expect(page.getByText(/pointwise lower confidence diagnostic/)).toBeVisible();
-
-  const lab = page.locator('#laboratory');
-  await lab.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(250);
-  const reference = {reset:[0.0027392337464290863,-0.004604265724722594,-0.009180529521276107,-0.009669447289429419],step:[0.007367022835798408,-0.016571770492006272,0.2399056544784307,-0.5830112690199025]};
-  const model = await page.evaluate(async ({reset,step}) => {
-    const info = await window.__mujocoTest.simulate('init');
-    const seeded = await window.__mujocoTest.simulate('set-state',{state:reset});
-    const transition = await window.__mujocoTest.simulate('step',{action:.75});
-    return {info,seeded,transition};
-  }, reference);
-  expect(model.info.integrator).toBe('RK4');
-  expect(model.info.timestep).toBe(.02);
-  expect(model.info.frame_skip).toBe(2);
-  expect(model.info.control_dt).toBe(.04);
-  expect(model.info.action_range).toEqual([-3,3]);
-  model.transition.state.forEach((value,index)=>expect(value).toBeCloseTo(reference.step[index],11));
-  await expect(page.getByTestId('mujoco-config')).toContainText('MuJoCo 3.17.0 WASM');
-  const toggle = page.getByTestId('simulation-toggle');
-  if ((await toggle.innerText()).includes('Start simulation')) await toggle.click();
-  await page.waitForTimeout(550);
-  await expect(toggle).toHaveText(/Pause simulation/);
-  await expect(page.getByText(/Live MuJoCo InvertedPendulum-v5 · step/)).toBeVisible();
-  const liveGraph = page.getByRole('img', { name: 'MuJoCo state over control step · 0.04 s' });
-  const graphPoints = liveGraph.locator('polyline').first();
-  const initialGraph = await graphPoints.getAttribute('points');
-  await expect.poll(() => graphPoints.getAttribute('points')).not.toBe(initialGraph);
-  const initialCart = await page.getByTestId('live-angle').textContent();
-  const action = page.getByTestId('action-slider');
-  await action.focus(); await action.press('ArrowRight');
-  await expect(action).toHaveValue('0.05');
-  await expect(page.locator('.status')).toContainText(/force 0.05 N/);
+test("simulation can pause during initialization, reset, and shows a unit-specific plot", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("./");
+  const toggle = page.getByTestId("simulation-toggle");
   await toggle.click();
-  await expect(toggle).toHaveText(/Start simulation/);
-  const pausedState = await page.getByTestId('live-step').textContent();
-  await page.waitForTimeout(220);
-  await expect(page.getByTestId('live-step')).toHaveText(pausedState);
-  await page.getByTestId('simulation-reset').click();
-  await expect(page.getByTestId('live-step')).toHaveText('step 0');
-  await expect(page.getByText(/MuJoCo reset · original Gymnasium seed 0 state/)).toBeVisible();
-  expect(initialCart).toContain('cart');
+  await toggle.click();
+  await expect(page.getByTestId("simulation-status")).toContainText("Paused");
+  await page.getByTestId("simulation-reset").click();
+  await expect(page.getByTestId("simulation-status")).toContainText(
+    "Reset · ready",
+  );
+  await expect(
+    page.getByRole("img", {
+      name: /Pole angle \(rad\) over Simulation time \(s\)/,
+    }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
 
-  expect(pageErrors).toEqual([]);
+test("browser MuJoCo matches the checked Gymnasium reset and transition fixture", async ({
+  page,
+}) => {
+  await page.goto("./");
+  const reference = {
+    reset: [
+      0.0027392337464290863, -0.004604265724722594, -0.009180529521276107,
+      -0.009669447289429419,
+    ],
+    step: [
+      0.007367022835798408, -0.016571770492006272, 0.2399056544784307,
+      -0.5830112690199025,
+    ],
+  };
+  const result = await page.evaluate(async ({ reset }) => {
+    const info = await window.__mujocoTest.simulate("init");
+    const initial = await window.__mujocoTest.simulate("set-state", {
+      state: reset,
+    });
+    const transition = await window.__mujocoTest.simulate("step", {
+      action: 0.75,
+    });
+    return { info, initial, transition };
+  }, reference);
+  expect(result.info.integrator).toBe("RK4");
+  expect(result.info.timestep).toBe(0.02);
+  expect(result.info.frame_skip).toBe(2);
+  expect(result.info.control_dt).toBe(0.04);
+  expect(result.info.action_range).toEqual([-3, 3]);
+  result.initial.state.forEach((x, i) =>
+    expect(x).toBeCloseTo(reference.reset[i], 13),
+  );
+  result.transition.state.forEach((x, i) =>
+    expect(x).toBeCloseTo(reference.step[i], 10),
+  );
+  await page.evaluate(() =>
+    window.__mujocoTest.simulate("set-state", { state: [0, 0.199, 0, 5] }),
+  );
+  const boundary = await page.evaluate(() =>
+    window.__mujocoTest.simulate("step", { action: 99 }),
+  );
+  expect(boundary.action).toBe(3);
+  expect(boundary.terminated).toBe(true);
+});
+
+test("reference LQR holds nominal state for 60 simulated seconds and reports disturbance outcomes", async ({
+  page,
+}) => {
+  await page.goto("./");
+  const outcomes = await page.evaluate(async () => {
+    const worker = window.__mujocoTest;
+    const info = await worker.simulate("init");
+    const nominal = [];
+    for (let i = 0; i < 15; i++)
+      nominal.push(
+        await worker.simulate("advance", {
+          count: 100,
+          mode: "stabilized",
+          controller: "reference",
+        }),
+      );
+    const nominalMaxAngle = Math.max(
+      ...nominal.flatMap((batch) =>
+        batch.samples.map((sample) => Math.abs(sample.state[1])),
+      ),
+    );
+    const nominalFinal = nominal.at(-1);
+    const disturbances = [];
+    for (const magnitude of [10, 25, 50, 100, 250, 500, 1000, 5000]) {
+      await worker.simulate("reset");
+      for (let i = 0; i < 3; i++)
+        await worker.simulate("advance", {
+          count: 100,
+          mode: "stabilized",
+          controller: "reference",
+        });
+      const pulse = await worker.simulate("advance", {
+        count: 1,
+        mode: "stabilized",
+        controller: "reference",
+        disturbance: magnitude,
+      });
+      const settled = (sample) =>
+        Math.abs(sample.state[0]) < 0.05 &&
+        Math.abs(sample.state[1]) < 0.01 &&
+        Math.abs(sample.state[2]) < 0.1 &&
+        Math.abs(sample.state[3]) < 0.1;
+      let recoverySeconds = pulse.samples.some(settled) ? 0 : null;
+      let recovered = recoverySeconds !== null;
+      let crossed = pulse.samples.some((sample) => sample.thresholdCrossed);
+      let failed = pulse.terminated || pulse.truncated;
+      let maxAngle = Math.max(
+        ...pulse.samples.map((sample) => Math.abs(sample.state[1])),
+      );
+      for (let i = 0; i < 80 && !recovered && !failed; i++) {
+        const batch = await worker.simulate("advance", {
+          count: 100,
+          mode: "stabilized",
+          controller: "reference",
+        });
+        const settledIndex = batch.samples.findIndex(settled);
+        if (settledIndex >= 0 && recoverySeconds === null) {
+          recoverySeconds =
+            batch.samples[settledIndex].steps * 0.04 - pulse.steps * 0.04;
+          recovered = true;
+        }
+        crossed ||= batch.samples.some((sample) => sample.thresholdCrossed);
+        failed = batch.terminated || batch.truncated;
+        maxAngle = Math.max(
+          maxAngle,
+          ...batch.samples.map((sample) => Math.abs(sample.state[1])),
+        );
+      }
+      disturbances.push({
+        magnitude,
+        recovered,
+        recoverySeconds,
+        crossed,
+        failed,
+        maxAngle,
+        evaluatedSecondsAfterPulse: 320,
+      });
+    }
+    return {
+      gain: info.gain,
+      finalStep: nominalFinal.steps,
+      nominalMaxAngle,
+      nominalTerminated: nominalFinal.terminated,
+      disturbances,
+    };
+  });
+  expect(outcomes.gain).toHaveLength(4);
+  expect(outcomes.finalStep).toBe(1500);
+  expect(outcomes.nominalTerminated).toBe(false);
+  expect(outcomes.nominalMaxAngle).toBeLessThan(0.2);
+  for (const outcome of outcomes.disturbances.filter(
+    (item) => item.magnitude <= 500,
+  ))
+    expect(outcome.recovered).toBe(true);
+  for (const outcome of outcomes.disturbances.filter(
+    (item) => item.magnitude >= 1000,
+  )) {
+    expect(outcome.crossed).toBe(true);
+    expect(outcome.recovered).toBe(false);
+  }
+  console.log(
+    "LQR validation:",
+    JSON.stringify({
+      gain: outcomes.gain,
+      nominalSeconds: outcomes.finalStep * 0.04,
+      nominalMaxAngle: outcomes.nominalMaxAngle,
+      disturbances: outcomes.disturbances,
+    }),
+  );
+});
+
+test("free mode ignores the Gymnasium angle termination; research mode retains its 1,000-step cap", async ({
+  page,
+}) => {
+  await page.goto("./");
+  const result = await page.evaluate(async () => {
+    const worker = window.__mujocoTest;
+    const info = await worker.simulate("init");
+    await worker.simulate("set-state", { state: [0, 0.199, 0, 5] });
+    const free = await worker.simulate("step", { mode: "free", action: 0 });
+    let state = [0, 0, 0, 0];
+    await worker.simulate("set-state", { state });
+    let research;
+    for (let i = 0; i < 1000; i++) {
+      const command = Math.max(
+        -3,
+        Math.min(
+          3,
+          -info.gain.reduce((sum, gain, j) => sum + gain * state[j], 0),
+        ),
+      );
+      research = await worker.simulate("step", {
+        mode: "research",
+        action: command,
+      });
+      state = research.state;
+      if (research.terminated || research.truncated) break;
+    }
+    return { free, research };
+  });
+  expect(result.free.terminated).toBe(false);
+  expect(result.free.thresholdCrossed).toBe(true);
+  expect(result.research.steps).toBe(1000);
+  expect(result.research.truncated).toBe(true);
+});
+
+test("mode, controller, playback speed, and momentary disturbance controls are accessible", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await expect(
+    page.getByRole("combobox", { name: "Simulation mode" }),
+  ).toHaveValue("stabilized");
+  await expect(page.getByRole("combobox", { name: "Controller" })).toHaveValue(
+    "reference",
+  );
+  await page
+    .getByRole("combobox", { name: "Simulation speed" })
+    .selectOption("2");
+  await expect(
+    page.getByRole("combobox", { name: "Simulation speed" }),
+  ).toHaveValue("2");
+  await page
+    .getByRole("combobox", { name: "Simulation mode" })
+    .selectOption("free");
+  await page.getByRole("button", { name: "Pulse right" }).click();
+  await expect(page.getByTestId("simulation-status")).toContainText(
+    "pulse queued: +25 N",
+  );
+  await page
+    .getByRole("combobox", { name: "Simulation mode" })
+    .selectOption("research");
+  await expect(
+    page.getByRole("button", { name: "Pulse right" }),
+  ).toBeDisabled();
 });

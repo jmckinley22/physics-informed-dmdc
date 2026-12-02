@@ -1,3 +1,107 @@
-import React from 'react';
-export function LinePlot({series,width=640,height=245,xLabel='step',yLabel='state',colors=['#80e0c3','#f0a974','#82b6ed']}){const all=series.flatMap(s=>s.values||[]).filter(Number.isFinite),min=Math.min(...all),max=Math.max(...all),span=max-min||1,pad={l:48,r:12,t:16,b:32};const X=(i,n)=>pad.l+(width-pad.l-pad.r)*(n<2?0:i/(n-1)),Y=v=>height-pad.b-(v-min)/span*(height-pad.t-pad.b);return <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${yLabel} over ${xLabel}`} className="line-plot">{[0,.25,.5,.75,1].map(q=><g><line x1={pad.l} x2={width-pad.r} y1={pad.t+q*(height-pad.t-pad.b)} y2={pad.t+q*(height-pad.t-pad.b)} stroke="#ffffff16"/><text x={pad.l-8} y={pad.t+q*(height-pad.t-pad.b)+4} textAnchor="end">{(max-q*span).toPrecision(3)}</text></g>)}{series.map((s,k)=><polyline fill="none" stroke={colors[k%colors.length]} strokeWidth="2" points={(s.values||[]).map((v,i)=>`${X(i,s.values.length)},${Y(v)}`).join(' ')}/>)}<text x={width/2} y={height-5} textAnchor="middle">{xLabel}</text><text transform={`translate(12 ${height/2}) rotate(-90)`} textAnchor="middle">{yLabel}</text></svg>}
-export function HorizontalBars({items,valueKey,labelKey,format=x=>Number(x).toPrecision(3)}){const vals=items.map(x=>Number(x[valueKey])).filter(Number.isFinite),max=Math.max(...vals,1e-12);return <div className="hbars">{items.map(x=>{const v=Number(x[valueKey]);return <div className="hbar"><span>{x[labelKey]}</span><div><i style={{width:`${100*v/max}%`}}/></div><b>{format(v)}</b></div>})}</div>}
+import React from "react";
+import { finitePoints, extent } from "./lib/plotUtils";
+
+export function LinePlot({
+  values = [],
+  xValues,
+  yLabel = "state",
+  xLabel = "step",
+  width = 640,
+  height = 245,
+  color = "#357462",
+}) {
+  const data = finitePoints(values, xValues);
+  if (!data.length)
+    return (
+      <p className="plot-empty" role="status">
+        No finite data available.
+      </p>
+    );
+  const [xmin, xmax] = extent(data.map((p) => p.x)),
+    [ymin, ymax] = extent(data.map((p) => p.y));
+  const pad = { l: 58, r: 14, t: 14, b: 38 },
+    pw = width - pad.l - pad.r,
+    ph = height - pad.t - pad.b;
+  const X = (x) =>
+      pad.l + (xmax === xmin ? 0.5 : (x - xmin) / (xmax - xmin)) * pw,
+    Y = (y) => height - pad.b - ((y - ymin) / (ymax - ymin)) * ph;
+  const tick = (a, b, q) => a + (b - a) * q,
+    format = (n) => Number(n.toPrecision(3)).toString();
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      aria-label={`${yLabel} over ${xLabel}`}
+      className="line-plot"
+    >
+      {[0, 0.25, 0.5, 0.75, 1].map((q) => (
+        <g key={`y${q}`}>
+          <line
+            x1={pad.l}
+            x2={width - pad.r}
+            y1={pad.t + q * ph}
+            y2={pad.t + q * ph}
+          />
+          <text x={pad.l - 8} y={pad.t + q * ph + 4} textAnchor="end">
+            {format(tick(ymax, ymin, q))}
+          </text>
+        </g>
+      ))}
+      {[0, 0.5, 1].map((q) => (
+        <text
+          key={`x${q}`}
+          x={pad.l + q * pw}
+          y={height - 18}
+          textAnchor="middle"
+        >
+          {format(tick(xmin, xmax, q))}
+        </text>
+      ))}
+      {data.length > 1 && (
+        <polyline
+          fill="none"
+          stroke={color}
+          strokeWidth="2"
+          points={data.map((p) => `${X(p.x)},${Y(p.y)}`).join(" ")}
+        />
+      )}
+      <text x={width / 2} y={height - 3} textAnchor="middle">
+        {xLabel}
+      </text>
+      <text
+        transform={`translate(13 ${height / 2}) rotate(-90)`}
+        textAnchor="middle"
+      >
+        {yLabel}
+      </text>
+    </svg>
+  );
+}
+
+export function HorizontalBars({
+  items,
+  valueKey,
+  labelKey,
+  format = (x) =>
+    Number.isFinite(Number(x)) ? Number(x).toPrecision(3) : "Unavailable",
+}) {
+  const vals = items.map((x) => Number(x[valueKey])).filter(Number.isFinite),
+    max = Math.max(...vals, 1e-12);
+  return (
+    <div className="hbars">
+      {items.map((x) => {
+        const v = Number(x[valueKey]),
+          ok = Number.isFinite(v);
+        return (
+          <div className="hbar" key={x[labelKey]}>
+            <span>{x[labelKey]}</span>
+            <div>
+              <i style={{ width: ok ? `${(100 * v) / max}%` : "0%" }} />
+            </div>
+            <b>{ok ? format(v) : "Unavailable"}</b>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
