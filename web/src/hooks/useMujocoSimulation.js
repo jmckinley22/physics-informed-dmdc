@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getEnvironment } from "../environments/catalog";
 
 const CONTROL_DT = 0.04;
 
-export function useMujocoSimulation() {
+export function useMujocoSimulation(environmentId = "InvertedPendulum-v5") {
+  const environment = getEnvironment(environmentId);
   const worker = useRef(null),
     pending = useRef(new Map()),
     requestId = useRef(0);
@@ -14,9 +16,14 @@ export function useMujocoSimulation() {
   const initialized = useRef(false),
     mounted = useRef(true),
     actionRef = useRef(0),
-    learnedGain = useRef(null);
+    learnedGain = useRef(null),
+    timeStepRef = useRef(environment.timestep),
+    initialStateRef = useRef([...environment.initialState]),
+    environmentInfoRef = useRef(null),
+    environmentOptionsRef = useRef({ drag: 0 });
   const historyRef = useRef([]),
     disturbanceRef = useRef(0),
+    disturbanceTypeRef = useRef("process"),
     stepRef = useRef(0),
     stateRef = useRef(null);
   const metricsRef = useRef({
@@ -46,6 +53,8 @@ export function useMujocoSimulation() {
     [metrics, setMetrics] = useState(metricsRef.current),
     [disturbanceMagnitude, setDisturbanceMagnitude] = useState(25),
     [sensorNoise, setSensorNoise] = useState(0);
+  const [initialState, setInitialStateState] = useState([...environment.initialState]);
+  const [environmentInfo, setEnvironmentInfo] = useState(null);
   const traceSecondsRef = useRef(traceSeconds);
   traceSecondsRef.current = traceSeconds;
   const [thresholdCrossings, setThresholdCrossings] = useState(0);
@@ -61,10 +70,7 @@ export function useMujocoSimulation() {
     (op, payload = {}) =>
       new Promise((resolve, reject) => {
         if (!worker.current) {
-          const w = new Worker(
-            new URL("../mujoco.worker.js", import.meta.url),
-            { type: "module" },
-          );
+          const w = environment.worker();
           w.onmessage = ({ data }) => {
             const task = pending.current.get(data.id);
             if (!task) return;
@@ -97,7 +103,7 @@ export function useMujocoSimulation() {
           reject(error);
         }
       }),
-    [],
+    [environment],
   );
 
   const clearMetrics = useCallback(() => {
@@ -120,10 +126,13 @@ export function useMujocoSimulation() {
   }, []);
   const ensureInitialized = useCallback(async () => {
     if (initialized.current) return null;
-    const info = await request("init");
+    const info = await request("init", environmentOptionsRef.current);
     initialized.current = true;
+    timeStepRef.current = info.control_dt || environment.timestep;
+    environmentInfoRef.current = info;
+    setEnvironmentInfo(info);
     return info;
-  }, [request]);
+  }, [environment.timestep, request]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -137,6 +146,30 @@ export function useMujocoSimulation() {
     };
   }, []);
 
+  useEffect(() => {
+    runId.current++;
+    clearTimeout(timer.current);
+    worker.current?.terminate();
+    worker.current = null;
+    for (const task of pending.current.values()) task.reject(Error("Environment changed"));
+    pending.current.clear();
+    initialized.current = false;
+    environmentInfoRef.current = null;
+    timeStepRef.current = environment.timestep;
+    initialStateRef.current = [...environment.initialState];
+    environmentOptionsRef.current = { drag: 0 };
+    learnedGain.current = null;
+    actionRef.current = 0;
+    setActionState(0);
+    setInitialStateState([...environment.initialState]);
+    setEnvironmentInfo(null);
+    stateRef.current = null;
+    historyRef.current = [];
+    setState(null); setHistory([]); setStep(0);
+    setStatus("idle"); setMessage(`Ready · ${environment.label}`);
+    clearMetrics();
+  }, [clearMetrics, environment, environmentId]);
+
   const start = useCallback(async () => {
     if (
       busy.current ||
@@ -148,19 +181,17 @@ export function useMujocoSimulation() {
     busy.current = true;
     const thisRun = ++runId.current;
     setStatus(initialized.current ? "running" : "initializing");
-    setMessage(
-      initialized.current
-        ? "Running simulation"
-        : "Loading MuJoCo and designing the reference LQR in this browser…",
-    );
+    setMessage(initialized.current ? "Running simulation" : `Loading ${environment.label} in this browser…`);
     try {
       const info = await ensureInitialized();
       if (!mounted.current || runId.current !== thisRun) return;
       if (info) {
-        stateRef.current = info.state;
+        const initializedState = await request("set-state", { state: initialStateRef.current });
+        if (!mounted.current || runId.current !== thisRun) return;
+        stateRef.current = initializedState.state || info.state;
         stepRef.current = 0;
-        setState(info.state);
-        historyRef.current = [{ state: info.state, time: 0 }];
+        setState(stateRef.current);
+        historyRef.current = [{ state: stateRef.current, time: 0 }];
         setHistory(historyRef.current);
       }
       setStatus("running");
@@ -193,7 +224,7 @@ export function useMujocoSimulation() {
           gain: learnedGain.current?.[controller] ?? null,
           sensor_noise: sensorNoise,
           action: actionRef.current,
-          disturbance,
+          disturbance, disturbance_type: disturbanceTypeRef.current,
         });
         stepPending.current = false;
         if (runId.current !== thisRun || !mounted.current) return;
@@ -201,31 +232,31 @@ export function useMujocoSimulation() {
         for (const sample of samples) {
           stepRef.current = sample.steps;
           stateRef.current = sample.state;
-          const angle = sample.state[1];
+          const angle = sample.state[environmentId === "Pendulum-v1" ? 0 : 1];
           if (Number.isFinite(angle)) {
             const m = metricsRef.current;
             m.angleSquaredSum += angle * angle;
             m.samples++;
             m.maxAbsAngle = Math.max(m.maxAbsAngle, Math.abs(angle));
             const x = sample.state;
-            m.stateCost += x[0] ** 2 + 100 * x[1] ** 2 + x[2] ** 2 + 10 * x[3] ** 2;
+            m.stateCost += environmentId === "Pendulum-v1"
+              ? 100 * x[0] ** 2 + 10 * x[1] ** 2
+              : x[0] ** 2 + 100 * x[1] ** 2 + x[2] ** 2 + 10 * x[3] ** 2;
             m.controlEffort += 0.1 * (sample.action || 0) ** 2;
-            if (Math.abs(sample.action || 0) >= 3 - 1e-8) m.saturationCount++;
+            if (Math.abs(sample.action || 0) >= Math.max(...environment.actionBounds.map(Math.abs)) - 1e-8) m.saturationCount++;
           }
           if (sample.thresholdCrossed) setThresholdCrossings((n) => n + 1);
           if (
-            metricsRef.current.disturbedAt !== null &&
-            Math.abs(sample.state[0]) < 0.05 &&
-            Math.abs(sample.state[1]) < 0.01 &&
-            Math.abs(sample.state[2]) < 0.1 &&
-            Math.abs(sample.state[3]) < 0.1
+            metricsRef.current.disturbedAt !== null && (environmentId === "Pendulum-v1"
+              ? Math.abs(((sample.state[0] + Math.PI) % (2 * Math.PI)) - Math.PI) < 0.05 && Math.abs(sample.state[1]) < 0.1
+              : Math.abs(sample.state[0]) < 0.05 && Math.abs(sample.state[1]) < 0.01 && Math.abs(sample.state[2]) < 0.1 && Math.abs(sample.state[3]) < 0.1)
           ) {
             const m = metricsRef.current;
             m.recoveries++;
-            m.recoveryTimes.push(sample.steps * CONTROL_DT - m.disturbedAt);
+            m.recoveryTimes.push(sample.steps * timeStepRef.current - m.disturbedAt);
             m.disturbedAt = null;
           }
-          const sampleTime = sample.steps * CONTROL_DT;
+          const sampleTime = sample.steps * timeStepRef.current;
           historyRef.current.push({ state: sample.state, time: sampleTime });
           if (sample.disturbance) {
             const m = metricsRef.current;
@@ -233,7 +264,7 @@ export function useMujocoSimulation() {
             m.disturbedAt = sampleTime;
           }
         }
-        const maxPoints = Math.floor(traceSecondsRef.current / CONTROL_DT) + 1;
+        const maxPoints = Math.floor(traceSecondsRef.current / timeStepRef.current) + 1;
         if (historyRef.current.length > maxPoints)
           historyRef.current.splice(0, historyRef.current.length - maxPoints);
         const last = samples.at(-1);
@@ -286,7 +317,7 @@ export function useMujocoSimulation() {
           });
           return;
         }
-        timer.current = setTimeout(tick, 40 / speedRef.current);
+        timer.current = setTimeout(tick, 1000 * timeStepRef.current / speedRef.current);
       };
       lastRender.current = performance.now();
       await tick();
@@ -299,7 +330,7 @@ export function useMujocoSimulation() {
         setMessage(`Simulation error: ${error.message}`);
       }
     }
-  }, [controller, ensureInitialized, mode, request, sensorNoise, status]);
+  }, [controller, ensureInitialized, environment, environmentId, mode, request, sensorNoise, status]);
   const pause = useCallback(() => {
     if (!busy.current && status !== "running" && status !== "initializing")
       return;
@@ -339,7 +370,7 @@ export function useMujocoSimulation() {
     try {
       const info = await ensureInitialized();
       if (!mounted.current || runId.current !== thisReset) return;
-      const result = await request("reset");
+      const result = await request("reset", { initial: initialStateRef.current });
       if (!mounted.current || runId.current !== thisReset) return;
       const initial = result.state || info?.state;
       stateRef.current = initial;
@@ -370,20 +401,47 @@ export function useMujocoSimulation() {
     },
     [clearMetrics, reset, status],
   );
-  const disturb = useCallback((magnitude) => {
+  const setInitialState = useCallback((value) => {
+    const next = [...value].map(Number);
+    if (next.length !== environment.initialState.length || !next.every(Number.isFinite))
+      throw new RangeError(`Initial state must contain ${environment.initialState.length} finite values`);
+    initialStateRef.current = next;
+    setInitialStateState(next);
+  }, [environment]);
+  const setEnvironmentParameters = useCallback((options) => {
+    environmentOptionsRef.current = { ...environmentOptionsRef.current, ...options };
+    if (initialized.current && environmentId === "Pendulum-v1") void request("configure", environmentOptionsRef.current);
+  }, [environmentId, request]);
+  const disturb = useCallback((magnitude, type = "process") => {
     disturbanceRef.current += magnitude;
-    setMessage(
-      `External cart-force pulse queued: ${magnitude > 0 ? "+" : ""}${magnitude} N`,
-    );
-  }, []);
+    disturbanceTypeRef.current = type;
+    setMessage(`External pulse queued: ${magnitude > 0 ? "+" : ""}${magnitude} ${environment.disturbanceUnits}`);
+  }, [environment]);
+  const advanceOne = useCallback(async (actionValue = actionRef.current, options = {}) => {
+    const info = await ensureInitialized();
+    if (info) await request("set-state", { state: initialStateRef.current });
+    const result = await request("step", {
+      mode, controller, gain: learnedGain.current?.[controller] ?? null,
+      sensor_noise: sensorNoise, action: actionValue, ...options,
+    });
+    const sampleTime = result.steps * timeStepRef.current;
+    stateRef.current = result.state; stepRef.current = result.steps;
+    historyRef.current.push({ state: result.state, time: sampleTime });
+    setState(result.state); setStep(result.steps); setHistory([...historyRef.current]);
+    return result;
+  }, [controller, ensureInitialized, mode, request, sensorNoise]);
+  const extractState = useCallback(async () => {
+    const result = await request("state");
+    return result.state;
+  }, [request]);
   const collect = useCallback(async (options) => {
     await ensureInitialized();
-    return request("collect", options);
+    return request("collect", { ...environmentOptionsRef.current, ...options });
   }, [ensureInitialized, request]);
-  const setLearnedGain = useCallback((controllerName, gain, equilibrium = [0, 0, 0, 0], inputEquilibrium = 0) => {
+  const setLearnedGain = useCallback((controllerName, gain, equilibrium = environment.initialState, inputEquilibrium = 0) => {
     learnedGain.current = { ...learnedGain.current, [controllerName]: { K: gain, x0: equilibrium, u0: inputEquilibrium } };
-  }, []);
-  const time = step * CONTROL_DT;
+  }, [environment]);
+  const time = step * timeStepRef.current;
   const rmsAngle = metrics.samples
     ? Math.sqrt(metrics.angleSquaredSum / metrics.samples)
     : 0;
@@ -391,6 +449,14 @@ export function useMujocoSimulation() {
     status,
     message,
     state,
+    environmentId,
+    environment,
+    environmentInfo,
+    initialState,
+    setInitialState,
+    setEnvironmentParameters,
+    actionBounds: environment.actionBounds,
+    timestep: timeStepRef.current,
     history,
     step,
     time,
@@ -416,6 +482,9 @@ export function useMujocoSimulation() {
     reset,
     disturb,
     collect,
+    advanceOne,
+    extractState,
+    initialize: ensureInitialized,
     setLearnedGain,
   };
 }

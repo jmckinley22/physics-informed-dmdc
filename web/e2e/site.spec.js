@@ -32,7 +32,7 @@ test("production page assets, accessible results, and responsive layout", async 
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
-  await expect(page.locator(".simulation-workspace")).toHaveCount(0);
+  await expect(page.locator(".simulation-workspace")).toHaveCount(1);
   expect(errors).toEqual([]);
 });
 
@@ -54,21 +54,24 @@ test("all seven experiment views keep outputs in the main column and remain resp
     await expect(page.locator(`#experiment-${id}`)).toHaveAttribute("aria-current", "page");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
     expect(await page.locator(".experiment-controls").evaluate((node) => node.contains(document.querySelector(".dmdc-output")))).toBe(false);
-    if (id !== "control") await expect(page.locator(".simulation-workspace")).toHaveCount(0);
+    if (id === "control" && await page.locator(".controller-copy").count())
+      await expect(page.locator(".controller-copy")).toHaveCount(5);
+    else await expect(page.locator(".simulation-workspace")).toHaveCount(1);
     await page.screenshot({ path: testInfo.outputPath(`${id}-desktop.png`), fullPage: true });
 
     if (id === "dmd") {
-      await page.getByRole("button", { name: "Run 2D DMD / DMDc reproduction" }).click();
-      await expect(page.getByText(/2D experiment computed/)).toBeVisible({ timeout: 30_000 });
-    } else if (id === "prediction" || id === "eigen" || id === "control") {
-      const buttonName = id === "prediction" ? "Collect data and compare predictions" : id === "eigen" ? "Fit models and analyze stability" : "Fit models and design controllers";
+      await page.getByRole("button", { name: "Fit physical DMD and DMDc" }).click();
+      await expect(page.getByText(/Physical DMD and DMDc comparison computed/)).toBeVisible({ timeout: 90_000 });
+    } else {
+      if (id === "mismatch") await page.getByLabel("Physics environment").selectOption("Pendulum-v1");
+      const buttonName = id === "prediction" ? "Collect data and compare models" : id === "eigen" ? "Fit models and analyze stability" : id === "control" ? "Fit models and design controllers" : id === "noise" ? "Fit noisy model and evaluate clean holdout" : id === "disturbance" ? "Run physical disturbance experiment" : "Fit models on mismatched dynamics";
       await page.getByRole("button", { name: buttonName }).click();
       await expect(page.locator(".output-status")).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`${id}-loading.png`), fullPage: true });
       await expect(page.getByText(/Fit completed/)).toBeVisible({ timeout: 90_000 });
       if (id === "prediction") await expect(page.locator(".prediction-frames")).toBeVisible();
       if (id === "eigen") await expect(page.getByRole("img", { name: /eigenvalues and unit circle/ })).toBeVisible();
-      if (id === "control") await expect(page.locator(".simulation-workspace")).toBeVisible();
+      if (id === "control") await expect(page.locator(".controller-copy")).toHaveCount(5);
     }
     await page.screenshot({ path: testInfo.outputPath(`${id}-results-desktop.png`), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -104,8 +107,11 @@ test("original 2D DMD and DMDc reproduce the closed-loop spectrum and excitation
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("./");
-  await page.getByRole("button", { name: "Run 2D DMD / DMDc reproduction" }).click();
+  await page.getByRole("button", { name: "DMD / DMDc" }).click();
+  await page.getByText("Synthetic 2D mathematical verification", { exact: true }).click();
+  await page.getByRole("button", { name: "Run synthetic 2D verification" }).click();
   await expect(page.getByText(/2D experiment computed/)).toBeVisible({ timeout: 150_000 });
+  await page.getByText("Computed synthetic 2D mathematical verification", { exact: true }).click();
   await expect(page.getByText(/ordinary DMD identifies the closed-loop eigenvalues 0.5 and 0.1/i)).toBeVisible();
   await expect(page.getByText(/augmented numerical rank 2\/3/)).toBeVisible();
   await expect(page.getByText(/Independent excitation: rank 3\/3/)).toBeVisible();
@@ -119,7 +125,7 @@ test("live DMDc collects MuJoCo data, fits matrices, predicts recursively, and e
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("./");
   await page.getByRole("button", { name: "Identification / prediction" }).click();
-  await page.getByRole("button", { name: "Collect data and compare predictions" }).click();
+  await page.getByRole("button", { name: "Collect data and compare models" }).click();
   await expect(page.getByText(/Fit completed/)).toBeVisible({ timeout: 150_000 });
   await expect(page.getByRole("heading", { name: "Live model identification and prediction" })).toBeVisible();
   await expect(page.getByRole("img", { name: /actual and DMDc prediction/ }).first()).toBeVisible();
@@ -127,8 +133,9 @@ test("live DMDc collects MuJoCo data, fits matrices, predicts recursively, and e
   await expect(page.getByRole("heading", { name: "Learned-model feedback control" })).toBeVisible();
   await page.getByText("Model matrices, coefficients, and fit diagnostics").click();
   await expect(page.getByText(/DMDc LQR gain K/)).toBeVisible();
-  const learned = page.getByRole("option", { name: "DMDc-derived LQR" });
-  await expect(learned).toBeEnabled();
+  await expect(page.locator(".controller-copy")).toHaveCount(5);
+  await page.getByRole("button", { name: "Start all" }).click();
+  await expect(page.locator(".controller-copy").first()).not.toContainText("State cost 0.00");
   expect(errors).toEqual([]);
 });
 
@@ -175,6 +182,57 @@ test("browser MuJoCo matches the checked Gymnasium reset and transition fixture"
   );
   expect(boundary.action).toBe(3);
   expect(boundary.terminated).toBe(true);
+});
+
+test("browser DMDc reproduces the native source SVD model coefficients", async ({ page }) => {
+  await page.goto("./");
+  const fit = await page.evaluate(async () => {
+    const A = [[1, .1], [-.2, .9]], B = [[.3], [.4]];
+    const X = [[1,0,1,2,-1,.4],[0,1,1,-1,2,.3]];
+    const U = [[0,1,-1,2,.5,-.7]];
+    const Xn = A.map((row,i) => X[0].map((_,j) => row.reduce((sum,value,k)=>sum+value*X[k][j],0)+B[i][0]*U[0][j]));
+    return window.__computeTest("dmdc", { X, Xn, U });
+  });
+  expect(fit.numerical_rank).toBe(3);
+  fit.A.forEach((row,i)=>row.forEach((value,j)=>expect(value).toBeCloseTo([[1,.1],[-.2,.9]][i][j],10)));
+  fit.B.forEach((row,i)=>expect(row[0]).toBeCloseTo([.3,.4][i],10));
+  expect(fit.rmse).toBeLessThan(1e-10);
+  expect(fit.condition_number).toBeGreaterThan(1);
+});
+
+test("Pendulum-v1 worker matches the Gymnasium semi-implicit transition and limits", async ({ page }) => {
+  await page.goto("./");
+  const step = await page.evaluate(async () => {
+    const worker = window.__mujocoTest;
+    const info = await worker.simulate("init", { drag: 0 }, "Pendulum-v1");
+    await worker.simulate("set-state", { state: [.2, .5] }, "Pendulum-v1");
+    const normal = await worker.simulate("step", { mode: "free", action: .25 }, "Pendulum-v1");
+    await worker.simulate("set-state", { state: [.2, 7.99] }, "Pendulum-v1");
+    const clipped = await worker.simulate("step", { mode: "free", action: 20 }, "Pendulum-v1");
+    return { info, normal, clipped };
+  });
+  expect(step.info.integrator).toBe("semi-implicit Euler");
+  expect(step.info.control_dt).toBe(.05);
+  expect(step.info.action_range).toEqual([-2, 2]);
+  expect(step.normal.action).toBe(.25);
+  expect(step.normal.state[0]).toBeCloseTo(.2343251, 6);
+  expect(step.normal.state[1]).toBeCloseTo(.6865019, 6);
+  expect(step.clipped.action).toBe(2);
+  expect(Math.abs(step.clipped.state[1])).toBeLessThanOrEqual(8);
+});
+
+test("live five-step refinement calls the source optimizer in the physical workflow", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("./#experiment-disturbance");
+  await page.getByLabel("Physics environment").selectOption("Pendulum-v1");
+  await page.getByLabel("Disturbance protocol").selectOption("refinement");
+  await page.getByRole("button", { name: "Run physical disturbance experiment" }).click();
+  await expect(page.getByText(/Fit completed/)).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText(/Source objective fit/i)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/MultiStepPhysicsInformed.fit_records/i)).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test("reference LQR holds nominal state for 60 simulated seconds and reports disturbance outcomes", async ({

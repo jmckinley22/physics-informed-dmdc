@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useMujocoSimulation } from "./hooks/useMujocoSimulation";
+import { runCompute } from "./computeClient";
+import { learnedModelInterface } from "./modelInterfaces";
+import { environmentIds, getEnvironment } from "./environments/catalog";
 import { experiments, loadCoverage } from "./researchData";
 import { ComparisonPlot, EigenvaluePlot, LinePlot } from "./plots";
 import "./style.css";
@@ -7,14 +10,6 @@ import "./style.css";
 const ASSET = (name) => `${import.meta.env.BASE_URL}assets/${name}`;
 const REPOSITORY =
   import.meta.env.VITE_REPOSITORY || "jmckinley22/physics-informed-dmdc";
-function runCompute(op, input) {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./compute.worker.js", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data }) => { worker.terminate(); data.ok ? resolve(data.result) : reject(Error(data.error)); };
-    worker.onerror = (event) => { worker.terminate(); reject(Error(event.message || "Compute worker failed")); };
-    worker.postMessage({ id: 1, op, input });
-  });
-}
 function Header() {
   return (
     <header>
@@ -65,17 +60,28 @@ function CartPoleFrame({ state, label }) {
   const tipY = 65 - Math.cos(theta) * 38;
   return <figure className="prediction-frame"><svg viewBox="0 0 160 90" role="img" aria-label={`${label}, cart position ${(state?.[0] || 0).toFixed(3)} meters, pole angle ${theta.toFixed(3)} radians`}><line x1="12" x2="148" y1="67" y2="67" stroke="#9aa5a8"/><rect x={x-13} y="62" width="26" height="12" fill="#87999a"/><line x1={x} y1="62" x2={tipX} y2={tipY} stroke="#357462" strokeWidth="4"/><circle cx={tipX} cy={tipY} r="3" fill="#a86616"/></svg><figcaption>{label}</figcaption></figure>;
 }
-function SimulationWorkspace({ sim, workflow, names, variable, setVariable, safeState }) {
+function PhysicsFrame({ environmentId, state, label }) {
+  if (environmentId !== "Pendulum-v1") return <CartPoleFrame state={state} label={label} />;
+  const theta = Number(state?.[0]) || 0;
+  const pivot = { x: 80, y: 40 }, length = 29;
+  const tip = { x: pivot.x + Math.sin(theta) * length, y: pivot.y + Math.cos(theta) * length };
+  return <figure className="prediction-frame"><svg viewBox="0 0 160 90" role="img" aria-label={`${label}, pendulum angle ${theta.toFixed(3)} radians, angular velocity ${(state?.[1] || 0).toFixed(3)} radians per second`}><circle cx={pivot.x} cy={pivot.y} r="4" fill="#87999a"/><line x1={pivot.x} y1={pivot.y} x2={tip.x} y2={tip.y} stroke="#357462" strokeWidth="4"/><circle cx={tip.x} cy={tip.y} r="7" fill="#357462"/><text x="7" y="84">θ = {(Number(state?.[0]) || 0).toFixed(2)} rad</text></svg><figcaption>{label}</figcaption></figure>;
+}
+function SimulationWorkspace({ sim, workflow, names, variable, setVariable, safeState, disturbanceType = "process" }) {
+  const [low, high] = sim.actionBounds;
+  const [disturbanceLow, disturbanceHigh] = disturbanceType === "actuator" ? sim.actionBounds : sim.environment.disturbanceBounds;
+  const angleIndex = sim.environmentId === "Pendulum-v1" ? 0 : 1;
+  const replay = async () => { await sim.reset(); setTimeout(() => sim.start(), 0); };
   return (
     <div className="simulation-workspace">
       <aside className="panel simulation-controls">
         <label>
-          Actuator command (u) <output>{sim.action.toFixed(2)}</output>
+          {sim.environment.actionUnits} (u) <output>{sim.action.toFixed(2)}</output>
           <input
             aria-label="Actuator command (u)"
             type="range"
-            min="-3"
-            max="3"
+            min={low}
+            max={high}
             step=".05"
             value={sim.action}
             disabled={
@@ -86,20 +92,21 @@ function SimulationWorkspace({ sim, workflow, names, variable, setVariable, safe
           <input
             aria-label="Actuator command (u) numeric value"
             type="number"
-            min="-3"
-            max="3"
+            min={low}
+            max={high}
             step=".05"
             value={sim.action}
             disabled={
               sim.mode === "stabilized" && sim.controller !== "off"
             }
             onChange={(e) =>
-              sim.setAction(Math.max(-3, Math.min(3, +e.target.value)))
+              sim.setAction(Math.max(low, Math.min(high, +e.target.value)))
             }
           />
           <small>
-            MuJoCo control input: −3 to +3. The XML actuator gear is 100, so
-            this command is transmission-scaled and is not labeled in newtons.
+            {sim.environmentId === "InvertedPendulum-v5"
+              ? "Official MuJoCo actuator command, clipped to the XML bounds ±3; the actuator gear is 100."
+              : "Gymnasium Pendulum-v1 torque, clipped to its original ±2 N·m bounds."}
           </small>
         </label>
         <label>
@@ -131,10 +138,11 @@ function SimulationWorkspace({ sim, workflow, names, variable, setVariable, safe
             }
             onChange={(e) => sim.setController(e.target.value)}
           >
-            <option value="reference">Physics-reference LQR</option>
+            <option value="reference">Reference LQR</option>
             <option value="learned" disabled={!workflow}>DMDc-derived LQR</option>
-            <option value="nonlinear" disabled={!workflow}>Nonlinear-regression LQR</option>
-            <option value="structured" disabled={!workflow}>Physics-structured LQR</option>
+            <option value="nonlinear" disabled={!workflow}>Nonlinear-regression-derived LQR</option>
+            <option value="structured" disabled={!workflow}>Physics-structured-derived LQR</option>
+            <option value="refined" disabled={!workflow?.refinement}>Five-step-refined physics LQR</option>
             <option value="zero">Zero action</option>
             <option value="random">Random action</option>
             <option value="off">Manual open loop</option>
@@ -156,40 +164,28 @@ function SimulationWorkspace({ sim, workflow, names, variable, setVariable, safe
         <div className="control-group">
           <label>
             External disturbance
-            <select
-              aria-label="Disturbance magnitude"
-              value={sim.disturbanceMagnitude}
-              onChange={(e) => sim.setDisturbanceMagnitude(+e.target.value)}
-            >
-              <option value="10">10 N</option>
-              <option value="25">25 N</option>
-              <option value="50">50 N</option>
-              <option value="100">100 N</option>
-              <option value="250">250 N</option>
-              <option value="500">500 N</option>
-              <option value="1000">1,000 N</option>
-            </select>
+            <input aria-label="Disturbance magnitude" type="number" value={sim.disturbanceMagnitude}
+              min={disturbanceLow} max={disturbanceHigh}
+              step={sim.environmentId === "Pendulum-v1" || disturbanceType === "actuator" ? ".1" : "10"}
+              onChange={(e) => sim.setDisturbanceMagnitude(Math.max(disturbanceLow, Math.min(disturbanceHigh, +e.target.value || 0)))} />
           </label>
           <span className="disturbance-buttons">
             <button
               className="secondary"
               disabled={sim.mode === "research"}
-              onClick={() => sim.disturb(-sim.disturbanceMagnitude)}
+              onClick={() => sim.disturb(-sim.disturbanceMagnitude, disturbanceType)}
             >
               Pulse left
             </button>
             <button
               className="secondary"
               disabled={sim.mode === "research"}
-              onClick={() => sim.disturb(sim.disturbanceMagnitude)}
+              onClick={() => sim.disturb(sim.disturbanceMagnitude, disturbanceType)}
             >
               Pulse right
             </button>
           </span>
-          <small>
-            Each pulse applies an external cart force for one 0.04 s control
-            interval.
-          </small>
+          <small>{disturbanceType === "impulse" ? "rad/s velocity impulse" : disturbanceType === "actuator" ? `${sim.environment.actionUnits} perturbation` : `${sim.environment.disturbanceUnits} applied for one ${sim.timestep.toFixed(3)} s interval`}.</small>
         </div>
         <details>
           <summary>Advanced settings</summary>
@@ -227,6 +223,7 @@ function SimulationWorkspace({ sim, workflow, names, variable, setVariable, safe
           >
             Reset
           </button>
+          <button className="secondary" onClick={replay}>Replay</button>
         </div>
         <p
           data-testid="simulation-status"
@@ -292,9 +289,17 @@ function SimulationWorkspace({ sim, workflow, names, variable, setVariable, safe
         <div
           className="sim-stage"
           role="img"
-          aria-label={`Cart position ${safeState?.[0]?.toFixed(3) ?? "Unavailable"} meters; pole angle ${safeState?.[1]?.toFixed(3) ?? "Unavailable"} radians`}
+          aria-label={sim.environmentId === "Pendulum-v1"
+            ? `Pendulum angle ${safeState?.[0]?.toFixed(3) ?? "Unavailable"} radians; angular velocity ${safeState?.[1]?.toFixed(3) ?? "Unavailable"} radians per second`
+            : `Cart position ${safeState?.[0]?.toFixed(3) ?? "Unavailable"} meters; pole angle ${safeState?.[1]?.toFixed(3) ?? "Unavailable"} radians`}
         >
-          <svg viewBox="0 0 500 250" aria-hidden="true">
+          {sim.environmentId === "Pendulum-v1" ? <svg viewBox="0 0 500 250" aria-hidden="true">
+            <line x1="250" y1="18" x2="250" y2="230" stroke="#d9dfe2" strokeDasharray="4 5" />
+            <circle cx="250" cy="112" r="9" fill="#87999a" />
+            <line x1="250" y1="112" x2={250 + Math.sin(safeState?.[0] || 0) * 86} y2={112 + Math.cos(safeState?.[0] || 0) * 86} stroke="#357462" strokeWidth="7" />
+            <circle cx={250 + Math.sin(safeState?.[0] || 0) * 86} cy={112 + Math.cos(safeState?.[0] || 0) * 86} r="18" fill="#357462" />
+            <text x="265" y="225" fill="#5b6870">Gymnasium reference angle θ = 0</text>
+          </svg> : <svg viewBox="0 0 500 250" aria-hidden="true">
             <path d="M35 205H465" stroke="#9aa5a8" />
             <rect
               x={250 + (safeState?.[0] || 0) * 110 - 32}
@@ -326,12 +331,9 @@ function SimulationWorkspace({ sim, workflow, names, variable, setVariable, safe
               r="11"
               fill="#357462"
             />
-          </svg>
+          </svg>}
         </div>
-        <p className="caption">
-          Recovery tolerance: |cart position| &lt; 0.05 m, |pole angle| &lt;
-          0.01 rad, cart speed &lt; 0.1 m/s, and pole speed &lt; 0.1 rad/s.
-        </p>
+        {sim.environmentId === "InvertedPendulum-v5" && <p className="caption">Recovery tolerance: |cart position| &lt; 0.05 m, |pole angle| &lt; 0.01 rad, cart speed &lt; 0.1 m/s, and pole speed &lt; 0.1 rad/s.</p>}
         <div className="readout" data-testid="state-readout">
           {names.map((name, i) => (
             <div key={name}>
@@ -368,9 +370,50 @@ function SimulationWorkspace({ sim, workflow, names, variable, setVariable, safe
   );
 }
 
+function MultiControllerWorkspace({ environmentId, workflow, initialState, names, disturbanceType }) {
+  const reference = useMujocoSimulation(environmentId);
+  const dmdc = useMujocoSimulation(environmentId);
+  const nonlinear = useMujocoSimulation(environmentId);
+  const structured = useMujocoSimulation(environmentId);
+  const uncontrolled = useMujocoSimulation(environmentId);
+  const sims = [reference, dmdc, nonlinear, structured, uncontrolled];
+  const labels = ["Reference LQR", "DMDc-derived LQR", "Nonlinear-regression LQR", "Physics-structured LQR", "No controller"];
+  const [speed, setSpeed] = useState(1);
+  const [disturbance, setDisturbance] = useState(environmentId === "Pendulum-v1" ? .5 : 25);
+  useEffect(() => {
+    for (const sim of sims) {
+      sim.setInitialState(initialState);
+      sim.setDisturbanceMagnitude(disturbance);
+    }
+    dmdc.setLearnedGain("learned", workflow.controller.K[0], environmentId === "Pendulum-v1" ? [0,0] : [0,0,0,0]);
+    nonlinear.setLearnedGain("nonlinear", workflow.nonlinear_controller.K[0], workflow.nonlinear_equilibrium);
+    structured.setLearnedGain("structured", workflow.structured_controller.K[0], workflow.structured_equilibrium);
+    if (environmentId === "Pendulum-v1") reference.setLearnedGain("reference", workflow.reference.K[0], [0,0]);
+    reference.setMode("stabilized"); reference.setController("reference");
+    dmdc.setMode("stabilized"); dmdc.setController("learned");
+    nonlinear.setMode("stabilized"); nonlinear.setController("nonlinear");
+    structured.setMode("stabilized"); structured.setController("structured");
+    uncontrolled.setMode("free"); uncontrolled.setController("off");
+  }, [environmentId, initialState, workflow]);
+  const startAll = async () => {
+    if (sims.some((sim) => sim.status === "idle")) {
+      await Promise.all(sims.map((sim) => sim.initialize()));
+      await Promise.all(sims.map((sim) => sim.reset()));
+    }
+    sims.forEach((sim) => void sim.start());
+  };
+  const pauseAll = () => sims.forEach((sim) => sim.pause());
+  const resetAll = async () => { await Promise.all(sims.map((sim) => sim.reset())); };
+  const replayAll = async () => { await Promise.all(sims.map((sim) => sim.reset())); startAll(); };
+  const pulseAll = (value) => sims.forEach((sim) => sim.disturb(value, disturbanceType));
+  return <section className="multi-controller-workspace"><h3>Matched physical-plant controller comparison</h3><p>Each controller advances an independent copy of {environmentId}; initial states, timestep, and one-shot disturbances are matched. Controller models only calculate the action—the environment transitions use the actual physics worker.</p><div className="actions"><button onClick={startAll}>Start all</button><button className="secondary" onClick={pauseAll}>Pause all</button><button className="secondary" onClick={resetAll}>Reset all</button><button className="secondary" onClick={replayAll}>Replay all</button><label>Speed<select aria-label="Controller comparison speed" value={speed} onChange={(e)=>{const next=+e.target.value;setSpeed(next);sims.forEach((sim)=>sim.setSpeed(next));}}><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1">1×</option><option value="2">2×</option></select></label></div><div className="control-disturbance"><label>Matched disturbance magnitude<input aria-label="Matched disturbance magnitude" type="number" value={disturbance} onChange={(e)=>{const next=+e.target.value||0;setDisturbance(next);sims.forEach((sim)=>sim.setDisturbanceMagnitude(next));}} /></label><button className="secondary" onClick={()=>pulseAll(-disturbance)}>Disturb all left</button><button className="secondary" onClick={()=>pulseAll(disturbance)}>Disturb all right</button></div><div className="controller-copies">{sims.map((sim,i)=><article className="controller-copy" key={labels[i]}><h4>{labels[i]}</h4><PhysicsFrame environmentId={environmentId} state={sim.state||initialState} label={labels[i]} /><p className="caption">{sim.message}</p><p>State cost <b>{sim.metrics.stateCost.toFixed(2)}</b> · control effort <b>{sim.metrics.controlEffort.toFixed(2)}</b> · saturation steps <b>{sim.metrics.saturationCount}</b> · recovery events <b>{sim.metrics.recoveries}</b></p><LinePlot values={sim.history.map((point)=>point.state[environmentId==="Pendulum-v1"?0:1])} xValues={sim.history.map((point)=>point.time)} xLabel="Simulation time (s)" yLabel={names[environmentId==="Pendulum-v1"?0:1]} /></article>)}</div></section>;
+}
+
 function Laboratory() {
-  const sim = useMujocoSimulation(),
-    [variable, setVariable] = useState(1);
+  const [environmentId, setEnvironmentId] = useState("InvertedPendulum-v5");
+  const sim = useMujocoSimulation(environmentId);
+  const [variable, setVariable] = useState(1);
+  const environment = getEnvironment(environmentId);
   const [experiment, setExperiment] = useState(() => {
     const requested = window.location.hash.replace(/^#experiment-/, "");
     return ["dmd", "prediction", "eigen", "control", "noise", "disturbance", "mismatch"].includes(requested) ? requested : "dmd";
@@ -378,6 +421,7 @@ function Laboratory() {
   const [sampleCount, setSampleCount] = useState(600);
   const [seed, setSeed] = useState(17);
   const [workflow, setWorkflow] = useState(null);
+  const [dmdResult, setDmdResult] = useState(null);
   const [predictionStep, setPredictionStep] = useState(0);
   const [forecastHorizon, setForecastHorizon] = useState(50);
   const [playback, setPlayback] = useState(false);
@@ -386,11 +430,33 @@ function Laboratory() {
   const [workflowStatus, setWorkflowStatus] = useState("");
   const [stabilityMode, setStabilityMode] = useState("open");
   const [noiseView, setNoiseView] = useState("measurement");
-  const [disturbanceView, setDisturbanceView] = useState("survival");
+  const [disturbanceView, setDisturbanceView] = useState("actuator");
   const [coverage, setCoverage] = useState(null);
   const [coverageError, setCoverageError] = useState("");
   const [originalDemo, setOriginalDemo] = useState(null);
   const [demoSettings, setDemoSettings] = useState({ snapshots: 8, feedback_gain: 1, excitation: 0.35, seed: 0, x1: 4, x2: 7 });
+  const [excitation, setExcitation] = useState(environmentId === "Pendulum-v1" ? 1.5 : 0.65);
+  const [feedbackGain, setFeedbackGain] = useState(1);
+  const [measurementNoise, setMeasurementNoise] = useState(0);
+  const [regime, setRegime] = useState("local");
+  const [drag, setDrag] = useState(0);
+  const [mismatchFit, setMismatchFit] = useState("refit");
+  const [dmdMode, setDmdMode] = useState("recursive");
+  const [eigenMode, setEigenMode] = useState(0);
+  const [eigenAmplitude, setEigenAmplitude] = useState(0.05);
+  const [eigenPhase, setEigenPhase] = useState(0);
+  const [comparisonMode, setComparisonMode] = useState("research");
+  const applyEigenPerturbation = () => {
+    const vector = workflow?.model?.eigenvectors?.[eigenMode];
+    if (!vector) return;
+    const real = vector.real.map(Number), imaginary = vector.imag.map(Number);
+    const norm = Math.hypot(...real, ...imaginary) || 1;
+    const phase = eigenPhase;
+    const equilibrium = environmentId === "Pendulum-v1" ? [0, 0] : [0, 0, 0, 0];
+    const next = equilibrium.map((value, i) => value + eigenAmplitude * (real[i] * Math.cos(phase) - imaginary[i] * Math.sin(phase)) / norm);
+    sim.setInitialState(next);
+    void sim.reset();
+  };
   const runOriginalDemo = async () => {
     setOriginalDemo(null);
     setWorkflowStatus("Computing the original 2D DMD/DMDc reproduction in Pyodide…");
@@ -400,19 +466,54 @@ function Laboratory() {
       setWorkflowStatus("2D experiment computed from the selected initial condition and seed.");
     } catch (error) { setWorkflowStatus(`2D experiment failed: ${error.message}`); }
   };
+  const runPhysicalDmd = async () => {
+    setDmdResult(null);
+    setWorkflowStatus(`Collecting one controlled ${environmentId} trajectory with independent excitation…`);
+    try {
+      const data = await sim.collect({ samples: sampleCount, seed, excitation, feedback_gain: feedbackGain, regime, drag, initial_condition: sim.initialState });
+      setWorkflowStatus("Fitting ordinary DMD and original DMDc to the same controlled snapshots…");
+      const result = await runCompute("physical_dmd", { ...data, environment: environmentId, forecast_horizon: forecastHorizon });
+      setDmdResult(result);
+      setPredictionStep(0);
+      setForecastHorizon(result.truth.length - 1);
+      setWorkflowStatus("Physical DMD and DMDc comparison computed from browser-generated trajectories.");
+    } catch (error) {
+      setWorkflowStatus(`Physical comparison failed: ${error.message}`);
+    }
+  };
   const runIdentification = async () => {
     setWorkflow(null);
-    setWorkflowStatus("Collecting independent training and evaluation trajectories in MuJoCo…");
+    if (experiment === "mismatch" && environmentId !== "Pendulum-v1") {
+      setWorkflowStatus("Select Pendulum-v1 to run the physical nonlinear-drag mismatch experiment.");
+      return;
+    }
+    setWorkflowStatus(`Collecting training and held-out trajectories in ${environmentId}…`);
     try {
-      const data = await sim.collect({ samples: sampleCount, seed });
-      setWorkflowStatus("Fitting SVD DMDc and evaluating recursive rollout in Pyodide…");
-      const result = await runCompute("dmdc_workflow", data);
-      sim.setLearnedGain("learned", result.controller.K[0]);
+      const trainDrag = experiment === "mismatch" && mismatchFit === "frozen" ? 0 : drag;
+      const data = await sim.collect({ samples: sampleCount, seed, excitation, feedback_gain: feedbackGain, regime, drag, train_drag: trainDrag, initial_condition: sim.initialState });
+      setWorkflowStatus("Fitting source models and evaluating the held-out physical rollout in Pyodide…");
+      const result = await learnedModelInterface.fitExperiment(environmentId, {
+        ...data, seed, measurement_noise: experiment === "noise" && noiseView === "measurement" ? measurementNoise : 0, forecast_horizon: forecastHorizon,
+      });
+      if (experiment === "mismatch") {
+        setWorkflowStatus("Fitting original DMDc, expanded nonlinear features, incomplete physics, and corrected physics from the same physical snapshots…");
+        result.structural_mismatch = await runCompute("structural_mismatch", { ...data, forecast_horizon: forecastHorizon, training_drag: trainDrag, drag });
+      }
+      if (experiment === "disturbance" && disturbanceView === "refinement") {
+        setWorkflowStatus("Fitting the source five-step trajectory objective from episode-safe training windows…");
+        result.refinement = await runCompute("five_step_refinement", {
+          ...data, seed, kind: environmentId === "Pendulum-v1" ? "pendulum" : "cartpole",
+          measurement_noise: measurementNoise, forecast_horizon: forecastHorizon,
+        });
+      }
+      sim.setLearnedGain("learned", result.controller.K[0], environmentId === "Pendulum-v1" ? [0,0] : [0,0,0,0]);
       sim.setLearnedGain("nonlinear", result.nonlinear_controller.K[0], result.nonlinear_equilibrium);
       sim.setLearnedGain("structured", result.structured_controller.K[0], result.structured_equilibrium);
+      if (result.refinement?.controller) sim.setLearnedGain("refined", result.refinement.controller.K[0], result.refinement.controller.equilibrium);
+      if (environmentId === "Pendulum-v1") sim.setLearnedGain("reference", result.reference.K[0], [0, 0]);
       setWorkflow(result);
       setPredictionStep(0);
-      setWorkflowStatus(`Fit completed · ${data.train_samples} training and ${data.test_samples} held-out transitions.`);
+      setWorkflowStatus(`Fit completed · ${data.train_samples} training and ${data.test_samples} held-out transitions${measurementNoise ? ` · training noise σ=${result.noise_sigma.toPrecision(3)}` : ""}.`);
     } catch (error) {
       setWorkflowStatus(`Identification failed: ${error.message}`);
     }
@@ -433,14 +534,24 @@ function Laboratory() {
     window.addEventListener("hashchange", selectFromHash);
     return () => window.removeEventListener("hashchange", selectFromHash);
   }, []);
-  const safeState = sim.state?.every(Number.isFinite) ? sim.state : null;
-  const names = [
-    "Cart position (m)",
-    "Pole angle (rad)",
-    "Cart velocity (m/s)",
-    "Pole angular velocity (rad/s)",
-  ];
-  const publishedId = experiment === "noise" ? (noiseView === "sample" ? "sample-efficiency" : "noise") : ({ prediction: "cartpole-local", control: "control", disturbance: "disturbance", mismatch: "drag" })[experiment];
+  useEffect(() => {
+    setWorkflow(null); setDmdResult(null); setOriginalDemo(null); setWorkflowStatus("");
+    setExcitation(environmentId === "Pendulum-v1" ? 1.5 : 0.65);
+    setVariable(environmentId === "Pendulum-v1" ? 0 : 1);
+    setDrag(0); setMeasurementNoise(0); setRegime("local");
+    sim.setDisturbanceMagnitude(environmentId === "Pendulum-v1" ? 0.5 : 25);
+    sim.setSensorNoise(0);
+  }, [environmentId]);
+  useEffect(() => {
+    if (experiment === "mismatch" && environmentId === "Pendulum-v1") {
+      setDrag(0.5);
+      sim.setEnvironmentParameters({ drag: 0.5 });
+    }
+  }, [experiment, environmentId]);
+  const safeState = sim.state?.every(Number.isFinite) ? sim.state : sim.initialState;
+  const names = sim.environment.stateNames;
+  const angleIndex = environmentId === "Pendulum-v1" ? 0 : 1;
+  const publishedId = experiment === "noise" ? (noiseView === "sample" ? "sample-efficiency" : "noise") : ({ dmd: "cartpole-local", prediction: "cartpole-local", control: "control", disturbance: "disturbance", mismatch: "drag" })[experiment];
   const publishedExperiment = experiments.find((item) => item.id === publishedId);
   return (
     <section id="laboratory" className="lab-shell">
@@ -454,39 +565,62 @@ function Laboratory() {
       </div>
       <div className={`lab-layout lab-${experiment}`}>
         <aside className="panel controls experiment-controls">
-        {experiment === "dmd" ? <>
-          <p className="caption">The 2D reproduction separates closed-loop DMD from open-loop identification. Fixed feedback makes joint A/B regressors rank deficient; independent input excitation restores identifiability.</p>
-          <label>Snapshots<input type="number" min="3" max="12" value={demoSettings.snapshots} onChange={(e) => setDemoSettings({...demoSettings,snapshots:Math.max(3,Math.min(12,+e.target.value||3))})} /></label>
-          <label>Initial x₁<input type="number" step=".1" value={demoSettings.x1} onChange={(e) => setDemoSettings({...demoSettings,x1:+e.target.value||0})} /></label>
-          <label>Initial x₂<input type="number" step=".1" value={demoSettings.x2} onChange={(e) => setDemoSettings({...demoSettings,x2:+e.target.value||0})} /></label>
-          <label>Feedback gain k<output>{demoSettings.feedback_gain.toFixed(2)}</output><input type="range" min="0" max="1.4" step=".05" value={demoSettings.feedback_gain} onChange={(e) => setDemoSettings({...demoSettings,feedback_gain:+e.target.value})} /></label>
-          <label>Independent input excitation<output>{demoSettings.excitation.toFixed(2)}</output><input type="range" min="0" max="1" step=".05" value={demoSettings.excitation} onChange={(e) => setDemoSettings({...demoSettings,excitation:+e.target.value})} /></label>
-          <label>Random seed<input type="number" value={demoSettings.seed} onChange={(e) => setDemoSettings({...demoSettings,seed:+e.target.value||0})} /></label>
-          <button className="text-button" onClick={runOriginalDemo}>Run 2D DMD / DMDc reproduction</button>
-        </> : ["prediction","eigen","control"].includes(experiment) ? <>
-          <p className="caption">Collect held-out MuJoCo data, fit the repository’s three model classes, compare recursive predictions, and synthesize learned controllers.</p>
-          <label>Transitions to collect<input type="number" min="20" max="5000" step="20" value={sampleCount} onChange={(e) => setSampleCount(Math.max(20, Math.min(5000, +e.target.value || 20)))} /></label>
-          <label>Random seed<input type="number" value={seed} onChange={(e) => setSeed(+e.target.value || 0)} /></label>
+          <p className="caption">Run a physical experiment in {environment.label}. Training, fitting, prediction, and evaluation execute in the browser.</p>
+          <label>Environment<select aria-label="Physics environment" value={environmentId} onChange={(e) => setEnvironmentId(e.target.value)}>{environmentIds.map((id) => <option key={id} value={id}>{id}</option>)}</select></label>
+          {experiment === "mismatch" && environmentId !== "Pendulum-v1" && <p className="warning">Structural mismatch uses Pendulum-v1. Select that physical environment to vary drag.</p>}
+          <details><summary>Initial physical state</summary>{sim.initialState.map((value, index) => <label key={`${environmentId}-${index}`}>{names[index]}<input aria-label={`Initial ${names[index]}`} type="number" step=".01" value={value} onChange={(e) => { const next = [...sim.initialState]; next[index] = Number(e.target.value) || 0; sim.setInitialState(next); }} /></label>)}</details>
+          <label>Training transitions<input aria-label="Training transitions" type="number" min="20" max="5000" step="20" value={sampleCount} onChange={(e) => setSampleCount(Math.max(20, Math.min(5000, +e.target.value || 20)))} /></label>
+          <label>Random seed<input aria-label="Training random seed" type="number" value={seed} onChange={(e) => setSeed(+e.target.value || 0)} /></label>
+          <label>Collection feedback gain<output>{feedbackGain.toFixed(2)}×</output><input aria-label="Collection feedback gain" type="range" min="0" max="2" step=".05" value={feedbackGain} onChange={(e) => setFeedbackGain(+e.target.value)} /></label>
+          <label>Independent action excitation<output>{excitation.toFixed(2)} {environment.actionUnits === "torque (N·m)" ? "N·m" : "command"}</output><input aria-label="Training excitation" type="range" min="0" max={environmentId === "Pendulum-v1" ? 2 : 1.5} step=".05" value={excitation} onChange={(e) => setExcitation(+e.target.value)} /></label>
           {experiment === "prediction" && <>
-            <label>Forecast horizon<select aria-label="Forecast horizon" value={forecastHorizon} onChange={(e)=>{setForecastHorizon(+e.target.value);setPredictionStep(0);}}>{[1,5,10,20,50].map(h=><option key={h} value={h}>{h} steps</option>)}</select></label>
-            <fieldset className="model-checks"><legend>Models to display</legend>{[["dmdc","Original DMDc"],["nonlinear","Nonlinear features"],["structured","Physics-structured"]].map(([id,label])=><label key={id}><input type="checkbox" checked={selectedModels.includes(id)} onChange={(e)=>setSelectedModels(current=>e.target.checked?[...current,id]:current.filter(x=>x!==id))}/>{label}</label>)}</fieldset>
+            <label>Forecast horizon<select aria-label="Forecast horizon" value={forecastHorizon} onChange={(e) => { setForecastHorizon(+e.target.value); setPredictionStep(0); }}><option value="5">5 steps</option><option value="10">10 steps</option><option value="20">20 steps</option><option value="50">50 steps · research evaluation</option><option value="100">100 steps · exploratory</option><option value="200">200 steps · exploratory</option></select></label>
+            <label>Prediction mode<select aria-label="Prediction mode" value={dmdMode} onChange={(e) => setDmdMode(e.target.value)}><option value="recursive">Continuous recursive rollout</option><option value="one-step">One-step prediction</option></select></label>
+            <fieldset className="model-checks"><legend>Models to display</legend>{[["dmdc","Original DMDc"],["nonlinear","Nonlinear regression"],["structured","Physics-structured regression"]].map(([id,label]) => <label key={id}><input type="checkbox" checked={selectedModels.includes(id)} onChange={(e) => setSelectedModels((current) => e.target.checked ? [...current,id] : current.filter((x) => x !== id))} />{label}</label>)}</fieldset>
           </>}
-          <button className="text-button" onClick={runIdentification} disabled={sim.status === "running" || sim.status === "initializing"}>{experiment === "prediction" ? "Collect data and compare predictions" : experiment === "eigen" ? "Fit models and analyze stability" : "Fit models and design controllers"}</button>
-        </> : experiment === "noise" ? <>
-          <p className="caption">Published experiments distinguish training-measurement corruption from the sample-size study. Their full repeated runs remain precomputed.</p>
-          <div className="experiment-list"><button className={noiseView==="measurement"?"chosen":""} onClick={()=>setNoiseView("measurement")}>Measurement noise</button><button className={noiseView==="sample"?"chosen":""} onClick={()=>setNoiseView("sample")}>Sample efficiency</button></div>
-        </> : experiment === "disturbance" ? <>
-          <p className="caption">The disturbance studies are published repeated-run results. Choose a comparison below; the figure and its limitations appear beneath the experiment.</p>
-          <label>Published comparison<select aria-label="Disturbance comparison" value={disturbanceView} onChange={(e) => setDisturbanceView(e.target.value)}><option value="survival">Survival and divergence</option><option value="prediction">Prediction error</option><option value="recovery">Impulse recovery</option><option value="cost">Control cost</option></select></label>
-        </> : <p className="caption">This experiment uses verified published figures and tables below. Browser refitting is not available for this study.</p>}
+          {experiment === "noise" && <>
+            <label>{noiseView === "feedback" ? "Feedback observation-noise SD" : "Training observation noise"}<output>{noiseView === "feedback" ? sim.sensorNoise.toFixed(3) : `${(100 * measurementNoise).toFixed(1)}% RMS`}</output><input aria-label={noiseView === "feedback" ? "Feedback observation noise" : "Training observation noise"} type="range" min="0" max={noiseView === "feedback" ? ".1" : ".2"} step=".005" value={noiseView === "feedback" ? sim.sensorNoise : measurementNoise} onChange={(e) => noiseView === "feedback" ? sim.setSensorNoise(+e.target.value) : setMeasurementNoise(+e.target.value)} /></label>
+            <div className="experiment-list"><button className={noiseView === "measurement" ? "chosen" : ""} onClick={() => {setNoiseView("measurement");sim.setSensorNoise(0);}}>Training noise</button><button className={noiseView === "feedback" ? "chosen" : ""} onClick={() => setNoiseView("feedback")}>Feedback observation noise</button><button className={noiseView === "sample" ? "chosen" : ""} onClick={() => { setNoiseView("sample"); sim.setSensorNoise(0); setSampleCount(100); }}>Smaller sample</button></div>
+          </>}
+          {experiment === "mismatch" && <><label>Nonlinear drag in physical plant<output>{drag.toFixed(2)}</output><input aria-label="Nonlinear drag" type="range" min="0" max="2" step=".05" value={drag} onChange={(e) => { setDrag(+e.target.value); sim.setEnvironmentParameters({ drag: +e.target.value }); }} /></label><label>Coefficient protocol<select aria-label="Mismatch coefficient protocol" value={mismatchFit} onChange={(e)=>setMismatchFit(e.target.value)}><option value="refit">Refit at selected drag</option><option value="frozen">Freeze nominal zero-drag training</option></select></label></>}
+          {experiment === "eigen" && <>
+            <label>Open- or closed-loop<select aria-label="Linearization mode" value={stabilityMode} onChange={(e) => setStabilityMode(e.target.value)}><option value="open">Open loop</option><option value="closed">Closed loop</option></select></label>
+            {workflow?.model?.eigenvectors && <><label>Eigenmode<select aria-label="Eigenmode" value={eigenMode} onChange={(e) => setEigenMode(+e.target.value)}>{workflow.model.eigenvectors.map((_, i) => <option key={i} value={i}>Mode {i + 1}: λ={workflow.model.eigenvalues[i].real.toFixed(3)} {workflow.model.eigenvalues[i].imag < 0 ? "−" : "+"} {Math.abs(workflow.model.eigenvalues[i].imag).toFixed(3)}i</option>)}</select></label><label>Initial perturbation<output>{eigenAmplitude.toFixed(3)}</output><input aria-label="Eigenmode amplitude" type="range" min=".005" max=".2" step=".005" value={eigenAmplitude} onChange={(e) => setEigenAmplitude(+e.target.value)} /></label>{Math.abs(workflow.model.eigenvalues[eigenMode]?.imag || 0) > 1e-8 && <label>Complex-mode phase<output>{eigenPhase.toFixed(2)} rad</output><input aria-label="Eigenmode phase" type="range" min="0" max="6.283" step=".05" value={eigenPhase} onChange={(e) => setEigenPhase(+e.target.value)} /></label>}<button className="secondary" onClick={applyEigenPerturbation}>Set physical initial state from this eigenmode</button></>}
+          </>}
+          {experiment === "disturbance" && <label>Disturbance protocol<select aria-label="Disturbance protocol" value={disturbanceView} onChange={(e) => {const next=e.target.value;setDisturbanceView(next);sim.setDisturbanceMagnitude(next === "actuator" || next === "impulse" ? 0.5 : environmentId === "Pendulum-v1" ? 0.5 : 25);}}><option value="actuator">Actuator pulse</option><option value="process">Process force pulse</option><option value="combined">Combined actuator and process pulse</option><option value="impulse">Isolated angular-velocity impulse</option><option value="refinement">Five-step refinement fit</option></select></label>}
+          {experiment === "dmd" && <>
+            <p className="caption">Physical comparison: DMD absorbs the collection feedback map; DMDc models the recorded actuator input explicitly.</p>
+            <button className="text-button" onClick={runPhysicalDmd} disabled={["running","initializing","resetting"].includes(sim.status)}>Fit physical DMD and DMDc</button>
+            <details><summary>Synthetic 2D mathematical verification</summary>
+              <label>Snapshots<input type="number" min="3" max="12" value={demoSettings.snapshots} onChange={(e) => setDemoSettings({...demoSettings,snapshots:Math.max(3,Math.min(12,+e.target.value||3))})} /></label>
+              <label>Initial x₁<input type="number" step=".1" value={demoSettings.x1} onChange={(e) => setDemoSettings({...demoSettings,x1:+e.target.value||0})} /></label>
+              <label>Initial x₂<input type="number" step=".1" value={demoSettings.x2} onChange={(e) => setDemoSettings({...demoSettings,x2:+e.target.value||0})} /></label>
+              <label>Feedback gain k<output>{demoSettings.feedback_gain.toFixed(2)}</output><input type="range" min="0" max="1.4" step=".05" value={demoSettings.feedback_gain} onChange={(e) => setDemoSettings({...demoSettings,feedback_gain:+e.target.value})} /></label>
+              <label>Independent input excitation<output>{demoSettings.excitation.toFixed(2)}</output><input type="range" min="0" max="1" step=".05" value={demoSettings.excitation} onChange={(e) => setDemoSettings({...demoSettings,excitation:+e.target.value})} /></label>
+              <label>Random seed<input type="number" value={demoSettings.seed} onChange={(e) => setDemoSettings({...demoSettings,seed:+e.target.value||0})} /></label>
+              <button className="secondary" onClick={runOriginalDemo}>Run synthetic 2D verification</button>
+            </details>
+          </>}
+          {experiment !== "dmd" && <button className="text-button" onClick={runIdentification} disabled={["running","initializing","resetting"].includes(sim.status)}>{experiment === "prediction" ? "Collect data and compare models" : experiment === "eigen" ? "Fit models and analyze stability" : experiment === "control" ? "Fit models and design controllers" : experiment === "noise" ? "Fit noisy model and evaluate clean holdout" : experiment === "disturbance" ? "Run physical disturbance experiment" : "Fit models on mismatched dynamics"}</button>}
         </aside>
         <section className="panel lab-output" aria-label={`${experiment} experiment results`}>
           {workflowStatus && <p className="output-status" role="status">{workflowStatus}</p>}
-          {experiment === "dmd" && !originalDemo && !workflowStatus && <p className="lab-prompt">Set the snapshot and excitation parameters, then run the numerical reproduction.</p>}
-          {["prediction","eigen"].includes(experiment) && !workflow && !workflowStatus && <p className="lab-prompt">Choose the training size and seed, then run the experiment to view fitted models and predictions.</p>}
-          {experiment === "control" && !workflow && !workflowStatus && <p className="lab-prompt">Fit the learned models first. The MuJoCo controls appear here after you run identification.</p>}
-          {["noise","disturbance","mismatch"].includes(experiment) && <p className="lab-prompt">Published experiment outputs and their limitations are shown below.</p>}
-          {originalDemo && experiment === "dmd" && <div className="dmdc-output">
+          {!workflow && !dmdResult && !workflowStatus && <p className="lab-prompt">Configure the physical plant and collection settings, then run this experiment. Live simulation controls and trajectories are available below.</p>}
+          {dmdResult && experiment === "dmd" && <div className="dmdc-output">
+            <h3>Additional interactive physical DMD versus DMDc demonstration</h3>
+            <p>This browser-generated trajectory comparison is an interactive demonstration, not a published paper experiment. Both models fit the same controlled training snapshots; the held-out simulator receives a separate recorded input sequence.</p>
+            <p>Ordinary DMD: rank {dmdResult.dmd.rank}, training RMSE {dmdResult.dmd.training_rmse.toExponential(3)}, recursive holdout RMSE {dmdResult.dmd_metrics.rollout_rmse.toExponential(3)}. DMDc: augmented rank {dmdResult.model.numerical_rank}/{dmdResult.model.required_rank}, condition {dmdResult.model.condition_number.toPrecision(4)}, held-out one-step RMSE {dmdResult.dmdc_metrics.one_step_rmse.toExponential(3)}, recursive holdout RMSE {dmdResult.dmdc_metrics.rollout_rmse.toExponential(3)}.</p>
+            <div className="prediction-frames">{[
+              ["Ground truth", dmdResult.truth], ["Ordinary DMD", dmdResult.dmd_trajectory], ["Original DMDc", dmdResult.trajectory],
+            ].map(([label, path]) => <PhysicsFrame key={label} environmentId={environmentId} label={label} state={path[Math.min(predictionStep, path.length - 1)] || path.at(-1)} />)}</div>
+            <label className="prediction-scrubber">Synchronized evaluation step {predictionStep} of {dmdResult.truth.length - 1}<input aria-label="Physical DMD evaluation step" type="range" min="0" max={dmdResult.truth.length - 1} step="1" value={Math.min(predictionStep, dmdResult.truth.length - 1)} onChange={(e) => setPredictionStep(+e.target.value)} /></label>
+            <h4>Changed held-out control sequence</h4><LinePlot values={dmdResult.test_actions.map((action) => action[0])} xLabel="Evaluation step" yLabel={environment.actionUnits} />
+            <h4>Ordinary DMD · actual versus prediction</h4><ComparisonPlot actual={dmdResult.truth.map((x) => x[angleIndex])} predicted={dmdResult.dmd_trajectory.map((x) => x[angleIndex])} label={environment.stateNames[angleIndex]} />
+            <h4>DMDc · actual versus prediction</h4><ComparisonPlot actual={dmdResult.truth.map((x) => x[angleIndex])} predicted={dmdResult.trajectory.map((x) => x[angleIndex])} label={environment.stateNames[angleIndex]} />
+            <EigenvaluePlot series={[{name:"Ordinary DMD",values:dmdResult.dmd.eigenvalues},{name:"Original DMDc",values:dmdResult.model.eigenvalues}]} />
+            <details className="technical-details"><summary>Identified matrices, singular values, and fit details</summary><h4>Ordinary DMD · learned closed-loop A</h4><pre>{dmdResult.dmd.A.map((row) => row.map((v) => v.toPrecision(5)).join("  ")).join("\n")}</pre><p>rank {dmdResult.dmd.rank}; condition {dmdResult.dmd.condition_number.toPrecision(4)}.</p><h4>Original DMDc · A and B</h4><pre>A = {dmdResult.model.A.map((row) => row.map((v) => v.toPrecision(5)).join("  ")).join("\n")}</pre><pre>B = {dmdResult.model.B.map((row) => row.map((v) => v.toPrecision(5)).join("  ")).join("\n")}</pre><p>Augmented numerical rank {dmdResult.model.numerical_rank}/{dmdResult.model.required_rank}; singular values {dmdResult.model.singular_values.map((x) => x.toPrecision(4)).join(", ")}.</p></details>
+          </div>}
+          {originalDemo && experiment === "dmd" && <details className="technical-details"><summary>Computed synthetic 2D mathematical verification</summary><div className="dmdc-output">
             <h3>Original 2D system</h3>
             <p>True A = diag(1.5, 0.1), B = [1, 0]ᵀ, and u = −k x₁ + independent excitation. At k = 1, ordinary DMD identifies the closed-loop eigenvalues 0.5 and 0.1.</p>
             <p>Open-loop A<pre>{originalDemo.true_A.map(row=>row.map(v=>v.toPrecision(5)).join("  ")).join("\n")}</pre>B<pre>{originalDemo.true_B.map(row=>row.map(v=>v.toPrecision(5)).join("  ")).join("\n")}</pre></p>
@@ -512,14 +646,14 @@ function Laboratory() {
             <h4>Fixed feedback · known-B DMDc</h4><ComparisonPlot actual={originalDemo.fixed_states.map(x=>x[0])} predicted={originalDemo.known_B_trajectory.map(x=>x[0])} label="x₁"/>
             <h4>Fixed feedback · joint A/B (rank deficient)</h4><ComparisonPlot actual={originalDemo.fixed_states.map(x=>x[0])} predicted={originalDemo.joint_fixed_trajectory.map(x=>x[0])} label="x₁"/>
             <h4>Independent excitation · joint DMDc</h4><ComparisonPlot actual={originalDemo.excited_states.map(x=>x[0])} predicted={originalDemo.joint_excited_trajectory.map(x=>x[0])} label="x₁"/>
-          </div>}
-          {workflow && ["prediction","eigen","control"].includes(experiment) && <div className="dmdc-output">
-            <h3>{experiment === "eigen" ? "Eigenvalue and stability analysis" : experiment === "control" ? "Learned-model feedback control" : "Live model identification and prediction"}</h3>
+          </div></details>}
+          {workflow && ["prediction","eigen","control","noise","disturbance","mismatch"].includes(experiment) && <div className="dmdc-output">
+            <h3>{experiment === "eigen" ? "Physical eigenvalue and stability analysis" : experiment === "control" ? "Learned-model feedback control" : experiment === "noise" ? "Live noise / sample-size identification" : experiment === "disturbance" ? "Live physical disturbance response" : experiment === "mismatch" ? "Live structural mismatch comparison" : "Live model identification and prediction"}</h3>
             <p>Original DMDc · training RMSE {workflow.model.rmse.toExponential(3)} · held-out one-step RMSE {workflow.held_out.prediction_rmse.toExponential(3)} · normalized one-step RMSE {workflow.dmdc_metrics.normalized_one_step_rmse.toExponential(3)} · recursive held-out RMSE {workflow.rollout_rmse.toExponential(3)} · parameters {workflow.model.parameters} · fit {workflow.model.fit_seconds.toFixed(4)} s</p>
             <p>Snapshot rank {workflow.model.numerical_rank}/{workflow.model.required_rank} · {workflow.model.identifiable ? "A and B identifiable" : "rank deficient; A/B not separately identifiable"} · held-out RMSE {workflow.held_out.prediction_rmse.toExponential(3)}</p>
             <p className={workflow.model.identifiable ? "caption" : "warning"}>{workflow.model.identifiable ? `Augmented rank supports separate A/B recovery (${workflow.model.numerical_rank}/${workflow.model.required_rank}).` : `Rank-deficient snapshots: separate A/B recovery is not identifiable (${workflow.model.numerical_rank}/${workflow.model.required_rank}); displayed coefficients are a truncated-SVD least-squares solution.`}</p>
             {experiment === "eigen" && <>
-              <label>Linearization<select aria-label="Eigenvalue mode" value={stabilityMode} onChange={(e)=>setStabilityMode(e.target.value)}><option value="open">Open loop</option><option value="closed">Closed loop · A − BK</option></select></label>
+              <label>Linearization<select aria-label="Eigenvalue mode" value={stabilityMode} disabled={sim.status === "running"} onChange={(e)=>{const mode=e.target.value;setStabilityMode(mode);sim.setMode(mode==="open"?"free":"stabilized");sim.setController(mode==="open"?"off":"reference");}}><option value="open">Open loop</option><option value="closed">Closed loop · A − BK</option></select></label>
               <EigenvaluePlot series={[
                 {name:"DMDc",values:stabilityMode==="open"?workflow.model.eigenvalues:workflow.controller.closed_loop_eigenvalues},
                 {name:"Nonlinear features",values:stabilityMode==="open"?workflow.nonlinear.eigenvalues:workflow.nonlinear_controller.closed_loop_eigenvalues},
@@ -529,6 +663,8 @@ function Laboratory() {
               <p className="caption">Equilibrium eigenvalues classify local linear behavior. They do not establish global prediction accuracy.</p>
             </>}
             {experiment === "control" && <p>DMDc LQR · linear closed-loop stable: <b>{workflow.controller.stable ? "yes" : "no"}</b>. Select the learned controller below to apply it to the MuJoCo plant (actions clipped to ±3).</p>}
+            {experiment === "disturbance" && disturbanceView === "refinement" && workflow.refinement && <section><h4>Live five-step physics refinement</h4><p>Source objective fit · {workflow.refinement.windows} episode-safe windows · {workflow.refinement.parameters} parameters · {workflow.refinement.fit_seconds.toFixed(3)} s · rollout RMSE {workflow.refinement.metrics.rollout_rmse.toExponential(3)} · optimizer {workflow.refinement.optimization_success ? "converged" : "stopped before convergence"}.</p><div className="prediction-frames">{[["Ground truth",workflow.refinement.truth],["Five-step refined model",workflow.refinement.trajectory]].map(([label,path])=><PhysicsFrame key={label} environmentId={environmentId} label={label} state={path.at(-1)} />)}</div><ComparisonPlot actual={workflow.refinement.truth.map((x)=>x[angleIndex])} predicted={workflow.refinement.trajectory.map((x)=>x[angleIndex])} label={names[angleIndex]} /><p className="caption">The fit uses the repository’s MultiStepPhysicsInformed.fit_records objective; windows remain within collected episodes. This model’s LQR gain is available in the simulator controller selector.</p></section>}
+            {experiment === "mismatch" && workflow.structural_mismatch && <section className="mismatch-live"><h4>Physical Pendulum-v1 nonlinear-drag comparison</h4><p>Training drag {workflow.structural_mismatch.training_drag.toFixed(2)} · held-out physical drag {workflow.structural_mismatch.evaluation_drag.toFixed(2)} · {mismatchFit === "frozen" ? "nominal coefficients frozen across the changed plant" : "models refit at the selected plant drag"}. All model rollouts use the same held-out initial state and recorded torques.</p><label className="prediction-scrubber">Synchronized forecast step {predictionStep}<input aria-label="Mismatch forecast step" type="range" min="0" max={workflow.structural_mismatch.forecast_horizon} step="1" value={Math.min(predictionStep,workflow.structural_mismatch.forecast_horizon)} onChange={(e)=>setPredictionStep(+e.target.value)} /></label><div className="prediction-frames">{[["Ground truth",workflow.structural_mismatch.truth],...Object.entries(workflow.structural_mismatch.trajectories)].map(([label,path])=><PhysicsFrame key={label} environmentId="Pendulum-v1" label={label} state={path[Math.min(predictionStep,path.length-1)]||path.at(-1)} />)}</div><div className="trajectory-comparisons">{Object.entries(workflow.structural_mismatch.trajectories).map(([label,path])=><section key={label}><h4>{label}{label==="Corrected physics"?" · diagnostic, not a selection candidate":""}</h4><p>Rollout RMSE {workflow.structural_mismatch.metrics[label].rollout_rmse.toExponential(3)} · normalized {workflow.structural_mismatch.metrics[label].normalized_rollout_rmse.toExponential(3)}</p><ComparisonPlot actual={workflow.structural_mismatch.truth.map((x)=>x[0])} predicted={path.map((x)=>x[0])} label="Angle (rad)" /><details><summary>Learned coefficients and equilibrium linearization</summary><pre>{JSON.stringify(workflow.structural_mismatch.models[label],null,2)}</pre></details></section>)}</div><p className="caption">{workflow.structural_mismatch.reliability}. Published multi-seed reliability figures remain below.</p></section>}
             <details className="technical-details"><summary>Model matrices, coefficients, and fit diagnostics</summary>
               <p>DMDc augmented rank {workflow.model.numerical_rank}; fitted rank p {workflow.model.p}; output rank r {workflow.model.r}; condition number {workflow.model.condition_number.toPrecision(4)}; fit {workflow.model.fit_seconds.toFixed(4)} s.</p>
               <h4>Eigenvalues</h4><p>{workflow.model.eigenvalues.map((z) => `${z.real.toFixed(4)} ${z.imag < 0 ? "−" : "+"} ${Math.abs(z.imag).toFixed(4)}i`).join(" · ")}</p>
@@ -539,25 +675,34 @@ function Laboratory() {
               {experiment === "control" && <p>DMDc LQR gain K: [{workflow.controller.K[0].map((v) => v.toPrecision(5)).join(", ")}]</p>}
             </details>
             {experiment === "prediction" && <>
-            <h4>Held-out trajectory prediction</h4>
+            <h4>{dmdMode === "one-step" ? "Independent one-step evaluation" : "Recursive held-out trajectory prediction"}</h4>
             <label className="prediction-scrubber">Evaluation step {predictionStep} of {forecastHorizon}<input aria-label="Prediction evaluation step" type="range" min="0" max={forecastHorizon} step="1" value={Math.min(predictionStep, forecastHorizon)} onChange={(e) => {setPlayback(false);setPredictionStep(+e.target.value);}} /></label>
             <div className="actions"><button className="secondary" onClick={()=>{if(predictionStep>=forecastHorizon)setPredictionStep(0);setPlayback(!playback);}}>{playback?"Pause":"Play"}</button><button className="secondary" onClick={()=>{setPlayback(false);setPredictionStep(0);}}>Replay</button><label>Speed<select aria-label="Playback speed" value={playbackSpeed} onChange={(e)=>setPlaybackSpeed(+e.target.value)}><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option></select></label></div>
+            <label className="plot-select">Trajectory state<select aria-label="Prediction state variable" value={variable} onChange={(e) => setVariable(+e.target.value)}>{names.map((name, i) => <option value={i} key={name}>{name}</option>)}</select></label>
+            {(() => {
+              const paths = {
+                dmdc: dmdMode === "one-step" ? workflow.one_step_trajectory || workflow.trajectory : workflow.trajectory,
+                nonlinear: dmdMode === "one-step" ? workflow.nonlinear_one_step_trajectory || workflow.nonlinear_trajectory : workflow.nonlinear_trajectory,
+                structured: dmdMode === "one-step" ? workflow.structured_one_step_trajectory || workflow.structured_trajectory : workflow.structured_trajectory,
+              };
+              const series = [["Ground truth", workflow.truth], ...(selectedModels.includes("dmdc") ? [["Original DMDc", paths.dmdc]] : []), ...(selectedModels.includes("nonlinear") ? [["Nonlinear regression", paths.nonlinear]] : []), ...(selectedModels.includes("structured") ? [["Physics-structured regression", paths.structured]] : [])];
+              return <>
             <div className="prediction-frames">{[
               ["Ground truth", workflow.truth],
-              ...(selectedModels.includes("dmdc")?[["Original DMDc",workflow.trajectory]]:[]),
-              ...(selectedModels.includes("nonlinear")?[["Nonlinear regression",workflow.nonlinear_trajectory]]:[]),
-              ...(selectedModels.includes("structured")?[["Physics-structured",workflow.structured_trajectory]]:[]),
-            ].map(([label, path]) => <CartPoleFrame key={label} label={label} state={path[Math.min(predictionStep,path.length-1)] || path.at(-1)} />)}</div>
-            {selectedModels.includes("dmdc") && <><ComparisonPlot actual={workflow.truth.slice(0,forecastHorizon+1).map((x) => x[1])} predicted={workflow.trajectory.slice(0,forecastHorizon+1).map((x) => x[1])} label="Pole angle (rad)" /><LinePlot values={workflow.truth.slice(0,forecastHorizon+1).map((x, i) => Math.abs(workflow.trajectory[i][1] - x[1]))} xLabel="Evaluation step" yLabel="Absolute angle error (rad)" /></>}
-            {selectedModels.includes("nonlinear") && <><h4>Nonlinear-feature regression</h4><ComparisonPlot actual={workflow.truth.slice(0,forecastHorizon+1).map((x) => x[1])} predicted={workflow.nonlinear_trajectory.slice(0,forecastHorizon+1).map((x) => x[1])} label="Pole angle (rad)" /></>}
-            {selectedModels.includes("structured") && <><h4>Physics-structured regression</h4><ComparisonPlot actual={workflow.truth.slice(0,forecastHorizon+1).map((x) => x[1])} predicted={workflow.structured_trajectory.slice(0,forecastHorizon+1).map((x) => x[1])} label="Pole angle (rad)" /></>}
-            <p className="caption">State order: cart position, pole angle, cart velocity, pole angular velocity. Held-out trajectories use a disjoint seeded stream. Recursive model rollout starts from the held-out initial state and never receives subsequent ground-truth states.</p>
+              ...(selectedModels.includes("dmdc") ? [["Original DMDc", paths.dmdc]] : []),
+              ...(selectedModels.includes("nonlinear") ? [["Nonlinear regression", paths.nonlinear]] : []),
+              ...(selectedModels.includes("structured") ? [["Physics-structured regression", paths.structured]] : []),
+            ].map(([label, path]) => <PhysicsFrame key={label} environmentId={environmentId} label={label} state={path[Math.min(predictionStep,path.length-1)] || path.at(-1)} />)}</div>
+            <div className="trajectory-comparisons">{series.slice(1).map(([label, path]) => <section key={label}><h4>{label}</h4><ComparisonPlot actual={workflow.truth.slice(0,forecastHorizon+1).map((x) => x[variable])} predicted={path.slice(0,forecastHorizon+1).map((x) => x[variable])} label={names[variable]} /><LinePlot values={workflow.truth.slice(0,forecastHorizon+1).map((x, i) => { const delta = (path[i]?.[variable] ?? NaN) - x[variable]; return environmentId === "Pendulum-v1" && variable === 0 ? ((delta + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI : Math.abs(delta); })} xLabel="Evaluation step" yLabel={environmentId === "Pendulum-v1" && variable === 0 ? "Wrapped angle error (rad)" : `Error in ${names[variable]}`} /></section>)}</div>
+            <p className="caption">State order: {environment.stateOrder.join(", ")}. Every recursive rollout starts from the same held-out state and receives the same recorded input sequence. Later ground-truth states never replace a model's predicted state. One-step mode evaluates each fit from the corresponding actual state.</p>
+              </>;
+            })()}
             <p className="caption">Fit residuals use each model’s fitted targets: DMDc/nonlinear next-state features and physics-structured acceleration. Held-out and rollout RMSE are state-space errors. No state or action normalization is applied.</p>
-            <details><summary>Forecast horizons and divergence</summary><p>Normalized endpoint RMSE · DMDc: {JSON.stringify(workflow.dmdc_metrics.normalized_endpoint_rmse)} · nonlinear: {JSON.stringify(workflow.nonlinear_metrics.normalized_endpoint_rmse)} · structured: {JSON.stringify(workflow.structured_metrics.normalized_endpoint_rmse)}</p><p>Numerical forecast failures (threshold 1e6) · DMDc {workflow.dmdc_metrics.numerical_divergence_count}, nonlinear {workflow.nonlinear_metrics.numerical_divergence_count}, structured {workflow.structured_metrics.numerical_divergence_count}. Predicted task-region exits (|angle| &gt; 0.2 rad): {workflow.dmdc_metrics.predicted_task_region_exit ? "DMDc " : ""}{workflow.nonlinear_metrics.predicted_task_region_exit ? "nonlinear " : ""}{workflow.structured_metrics.predicted_task_region_exit ? "structured" : "none"}.</p></details>
+            <details><summary>Forecast horizons, prediction failure, and task-region exits</summary><p>Normalized endpoint RMSE · DMDc: {JSON.stringify(workflow.dmdc_metrics.normalized_endpoint_rmse)} · nonlinear: {JSON.stringify(workflow.nonlinear_metrics.normalized_endpoint_rmse)} · structured: {JSON.stringify(workflow.structured_metrics.normalized_endpoint_rmse)}</p><p>First numerical divergence step, where available · DMDc {workflow.dmdc_metrics.first_divergence_step ?? "none"}, nonlinear {workflow.nonlinear_metrics.first_divergence_step ?? "none"}, structured {workflow.structured_metrics.first_divergence_step ?? "none"}. Predictions remain uncorrected and are not clipped to hide divergence.</p></details>
             </>}
           </div>}
 
-          {experiment === "control" && <SimulationWorkspace sim={sim} workflow={workflow} names={names} variable={variable} setVariable={setVariable} safeState={safeState} />}
+          {experiment === "control" && workflow ? <MultiControllerWorkspace environmentId={environmentId} workflow={workflow} initialState={sim.initialState} names={names} disturbanceType="process" /> : <SimulationWorkspace sim={sim} workflow={workflow} names={names} variable={variable} setVariable={setVariable} safeState={safeState} disturbanceType={experiment === "disturbance" ? (disturbanceView === "impulse" ? "impulse" : disturbanceView === "refinement" ? "actuator" : disturbanceView) : "process"} />}
         </section>
       </div>
           {publishedExperiment && <section className="published-result-wide" aria-label="Published finding for this experiment">
@@ -568,7 +713,7 @@ function Laboratory() {
           <figure className="published-inline"><img loading="lazy" src={ASSET(publishedExperiment.figure)} alt={`Published precomputed result: ${publishedExperiment.title}`} /><figcaption>{publishedExperiment.title} · paper experiment export, not a newly computed browser result</figcaption></figure>
           {experiment === "mismatch" && <figure className="published-inline"><img loading="lazy" src={ASSET("mismatch_selection.png")} alt="Published validation-based structural mismatch selection comparison"/><figcaption>Validation-based selection; corrected physics is a diagnostic and is excluded from the candidate set.</figcaption></figure>}
           {experiment === "mismatch" && <figure className="published-inline"><img loading="lazy" src={ASSET("mismatch_prediction.png")} alt="Published structural mismatch prediction error comparison"/><figcaption>Refitted models across drag levels; corrected physics is an informed diagnostic reference.</figcaption></figure>}
-          {experiment === "disturbance" && <figure className="published-inline"><img loading="lazy" src={ASSET(({survival:"physical_disturbance_survival.png",prediction:"physical_disturbance_prediction.png",recovery:"impulse_recovery.png",cost:"physical_disturbance_control_cost.png"})[disturbanceView])} alt={`Published disturbance comparison: ${disturbanceView}`}/><figcaption>{({survival:"Survival and divergence under physical disturbance",prediction:"Prediction under physical disturbance",recovery:"Impulse recovery under feedback control",cost:"Control cost under physical disturbance"})[disturbanceView]}</figcaption></figure>}
+          {experiment === "disturbance" && <figure className="published-inline"><img loading="lazy" src={ASSET(({actuator:"physical_disturbance_prediction.png",process:"physical_disturbance_prediction.png",combined:"physical_disturbance_survival.png",impulse:"impulse_recovery.png",refinement:"physical_disturbance_control_cost.png"})[disturbanceView])} alt={`Published disturbance comparison: ${disturbanceView}`}/><figcaption>{({actuator:"Published actuator-disturbance predictions",process:"Published process-disturbance predictions",combined:"Published survival under combined disturbance",impulse:"Published impulse recovery under feedback control",refinement:"Published control-cost comparison; live five-step refitting status is shown above"})[disturbanceView]}</figcaption></figure>}
           {experiment === "mismatch" && <>
             <p>Published median reliable test horizon, capped at 50 steps (ten independent training collections per drag level):</p>
             <table className="research-table"><thead><tr><th>Drag</th><th>DMDc</th><th>Incomplete physics</th><th>Expanded nonlinear</th><th>Corrected physics¹</th></tr></thead><tbody>{[[0,30,50,39.5,50],[0.1,26,27,40,50],[0.5,18,19,40.5,50],[2,12,12,42,50]].map((row)=><tr key={row[0]}>{row.map((value,i)=><td key={i}>{value}</td>)}</tr>)}</tbody></table>
