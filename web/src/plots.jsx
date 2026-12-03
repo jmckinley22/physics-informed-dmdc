@@ -78,6 +78,35 @@ export function LinePlot({
   );
 }
 
+export function ComparisonPlot({ actual = [], predicted = [], label = "state" }) {
+  const all = [...actual, ...predicted].filter(Number.isFinite);
+  if (!all.length) return <p className="plot-empty">No finite trajectory data.</p>;
+  const lo = Math.min(...all), hi = Math.max(...all), span = hi - lo || 1;
+  const point = (v, i) => `${48 + i * 560 / Math.max(actual.length - 1, 1)},${12 + 180 * (hi - v) / span}`;
+  return <svg viewBox="0 0 640 220" className="line-plot" role="img" aria-label={`${label}: actual and DMDc prediction`}>
+    <line x1="48" x2="608" y1="192" y2="192"/><line x1="48" x2="48" y1="12" y2="192"/>
+    <polyline fill="none" stroke="#87999a" strokeWidth="2" points={actual.map(point).join(" ")}/>
+    <polyline fill="none" stroke="#357462" strokeWidth="2" points={predicted.map(point).join(" ")}/>
+    <text x="52" y="212">step</text><text x="52" y="10">{label}</text>
+    <text x="465" y="20" fill="#87999a">actual · green: DMDc</text>
+  </svg>;
+}
+
+const MODEL_COLORS = { DMD: "#1764ab", DMDc: "#1764ab", "Known-B DMDc": "#6554a0", "Joint fixed feedback": "#b35c1e", "Joint excited DMDc": "#22814b", "Nonlinear features": "#d35d12", "Physics-structured": "#22814b", "Reference": "#59666d" };
+export function EigenvaluePlot({ series = [], closedLoop = false }) {
+  const size = 280, center = size / 2, unit = 82;
+  const vals = series.flatMap((s) => s.values || []);
+  if (!vals.length) return <p className="plot-empty">Eigenvalues unavailable.</p>;
+  const maxAbs = Math.max(1.25, ...vals.map((v) => Math.hypot(v.real, v.imag)) * 1.08);
+  const factor = unit / maxAbs;
+  return <div className="eigen-panel"><svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${closedLoop ? "Closed-loop " : "Open-loop "}eigenvalues and unit circle`}>
+    <line x1="20" x2={size-20} y1={center} y2={center} stroke="#aeb8bc"/><line x1={center} x2={center} y1="20" y2={size-20} stroke="#aeb8bc"/>
+    <circle cx={center} cy={center} r={factor*unit} fill="none" stroke="#87999a" strokeDasharray="4 4"/>
+    {series.flatMap((s,si)=>(s.values||[]).map((v,i)=><circle key={`${si}-${i}`} cx={center+v.real*factor} cy={center-v.imag*factor} r="4" fill={s.color || MODEL_COLORS[s.name] || "#357462"}><title>{s.name}: {v.real.toFixed(5)} {v.imag>=0?"+":"−"} {Math.abs(v.imag).toFixed(5)}i · |λ|={Math.hypot(v.real,v.imag).toFixed(5)}</title></circle>))}
+    <text x={center+factor+5} y={center-4}>unit circle</text><text x={size-16} y={center-6}>Re</text><text x={center+5} y="15">Im</text>
+  </svg><ul>{series.map((s)=><li key={s.name} style={{"--model-color":s.color || MODEL_COLORS[s.name] || "#357462"}}>{s.name}: {(s.values||[]).map(v=>`${v.real.toFixed(3)}${v.imag<0?"−":"+"}${Math.abs(v.imag).toFixed(3)}i`).join(", ")}</li>)}</ul></div>;
+}
+
 export function HorizontalBars({
   items,
   valueKey,

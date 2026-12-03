@@ -56,6 +56,36 @@ test("simulation can pause during initialization, reset, and shows a unit-specif
   expect(errors).toEqual([]);
 });
 
+test("original 2D DMD and DMDc reproduce the closed-loop spectrum and excitation rank", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("./");
+  await page.getByRole("button", { name: "Run 2D DMD / DMDc reproduction" }).click();
+  await expect(page.getByText(/2D experiment computed/)).toBeVisible({ timeout: 150_000 });
+  await expect(page.getByText(/ordinary DMD identifies the closed-loop eigenvalues 0.5 and 0.1/i)).toBeVisible();
+  await expect(page.getByText(/augmented numerical rank 2\/3/)).toBeVisible();
+  await expect(page.getByText(/Independent excitation: rank 3\/3/)).toBeVisible();
+  await expect(page.getByRole("img", { name: /eigenvalues and unit circle/ })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("live DMDc collects MuJoCo data, fits matrices, predicts recursively, and exposes its LQR", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("./");
+  await page.getByRole("button", { name: "Identification / prediction" }).click();
+  await page.getByRole("button", { name: "Collect data and compare predictions" }).click();
+  await expect(page.getByText(/Fit completed/)).toBeVisible({ timeout: 150_000 });
+  await expect(page.getByRole("heading", { name: "Live model identification and prediction" })).toBeVisible();
+  await expect(page.getByText(/DMDc LQR gain K/)).toBeVisible();
+  await expect(page.getByRole("img", { name: /actual and DMDc prediction/ })).toBeVisible();
+  const learned = page.getByRole("option", { name: "DMDc-derived LQR" });
+  await expect(learned).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
 test("browser MuJoCo matches the checked Gymnasium reset and transition fixture", async ({
   page,
 }) => {

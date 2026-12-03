@@ -13,16 +13,20 @@ export function useMujocoSimulation() {
     pauseRequested = useRef(false);
   const initialized = useRef(false),
     mounted = useRef(true),
-    actionRef = useRef(0);
+    actionRef = useRef(0),
+    learnedGain = useRef(null);
   const historyRef = useRef([]),
     disturbanceRef = useRef(0),
     stepRef = useRef(0),
     stateRef = useRef(null);
   const metricsRef = useRef({
     angleSquaredSum: 0,
+    stateCost: 0,
+    controlEffort: 0,
     samples: 0,
     maxAbsAngle: 0,
     disturbanceCount: 0,
+    saturationCount: 0,
     recoveries: 0,
     recoveryTimes: [],
     disturbedAt: null,
@@ -40,7 +44,8 @@ export function useMujocoSimulation() {
     [speed, setSpeed] = useState(1);
   const [traceSeconds, setTraceSeconds] = useState(30),
     [metrics, setMetrics] = useState(metricsRef.current),
-    [disturbanceMagnitude, setDisturbanceMagnitude] = useState(25);
+    [disturbanceMagnitude, setDisturbanceMagnitude] = useState(25),
+    [sensorNoise, setSensorNoise] = useState(0);
   const traceSecondsRef = useRef(traceSeconds);
   traceSecondsRef.current = traceSeconds;
   const [thresholdCrossings, setThresholdCrossings] = useState(0);
@@ -98,9 +103,12 @@ export function useMujocoSimulation() {
   const clearMetrics = useCallback(() => {
     const next = {
       angleSquaredSum: 0,
+      stateCost: 0,
+      controlEffort: 0,
       samples: 0,
       maxAbsAngle: 0,
       disturbanceCount: 0,
+      saturationCount: 0,
       recoveries: 0,
       recoveryTimes: [],
       disturbedAt: null,
@@ -163,6 +171,12 @@ export function useMujocoSimulation() {
             ? "Free mode · exploratory dynamics, task threshold disabled"
             : controller === "reference"
               ? "Stabilized mode · physics-reference LQR feedback"
+              : controller === "learned"
+                ? "Stabilized mode · learned DMDc LQR feedback on MuJoCo"
+                : controller === "nonlinear"
+                  ? "Stabilized mode · nonlinear-regression LQR feedback on MuJoCo"
+                  : controller === "structured"
+                    ? "Stabilized mode · physics-structured LQR feedback on MuJoCo"
               : "Open-loop comparison · controller off",
       );
       const tick = async () => {
@@ -176,6 +190,8 @@ export function useMujocoSimulation() {
           count,
           mode,
           controller,
+          gain: learnedGain.current?.[controller] ?? null,
+          sensor_noise: sensorNoise,
           action: actionRef.current,
           disturbance,
         });
@@ -191,6 +207,10 @@ export function useMujocoSimulation() {
             m.angleSquaredSum += angle * angle;
             m.samples++;
             m.maxAbsAngle = Math.max(m.maxAbsAngle, Math.abs(angle));
+            const x = sample.state;
+            m.stateCost += x[0] ** 2 + 100 * x[1] ** 2 + x[2] ** 2 + 10 * x[3] ** 2;
+            m.controlEffort += 0.1 * (sample.action || 0) ** 2;
+            if (Math.abs(sample.action || 0) >= 3 - 1e-8) m.saturationCount++;
           }
           if (sample.thresholdCrossed) setThresholdCrossings((n) => n + 1);
           if (
@@ -279,7 +299,7 @@ export function useMujocoSimulation() {
         setMessage(`Simulation error: ${error.message}`);
       }
     }
-  }, [controller, ensureInitialized, mode, request, status]);
+  }, [controller, ensureInitialized, mode, request, sensorNoise, status]);
   const pause = useCallback(() => {
     if (!busy.current && status !== "running" && status !== "initializing")
       return;
@@ -356,6 +376,13 @@ export function useMujocoSimulation() {
       `External cart-force pulse queued: ${magnitude > 0 ? "+" : ""}${magnitude} N`,
     );
   }, []);
+  const collect = useCallback(async (options) => {
+    await ensureInitialized();
+    return request("collect", options);
+  }, [ensureInitialized, request]);
+  const setLearnedGain = useCallback((controllerName, gain, equilibrium = [0, 0, 0, 0], inputEquilibrium = 0) => {
+    learnedGain.current = { ...learnedGain.current, [controllerName]: { K: gain, x0: equilibrium, u0: inputEquilibrium } };
+  }, []);
   const time = step * CONTROL_DT;
   const rmsAngle = metrics.samples
     ? Math.sqrt(metrics.angleSquaredSum / metrics.samples)
@@ -379,6 +406,8 @@ export function useMujocoSimulation() {
     setTraceSeconds,
     disturbanceMagnitude,
     setDisturbanceMagnitude,
+    sensorNoise,
+    setSensorNoise,
     metrics: { ...metrics, rmsAngle },
     thresholdCrossings,
     start,
@@ -386,5 +415,7 @@ export function useMujocoSimulation() {
     toggle,
     reset,
     disturb,
+    collect,
+    setLearnedGain,
   };
 }

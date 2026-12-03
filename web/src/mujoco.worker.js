@@ -8,6 +8,8 @@ let steps = 0;
 let initialized = null;
 let controllerGain = null;
 let aboveThreshold = false;
+let randomControlState = 195911;
+let sensorNoiseState = 845237;
 const frameSkip = 2;
 const maxSteps = 1000;
 const initialState = [
@@ -40,7 +42,17 @@ function reset(initial = initialState) {
   steps = 0;
   mujoco.mj_forward(model, data);
   aboveThreshold = Number.isFinite(initial[1]) && Math.abs(initial[1]) > 0.2;
+  randomControlState = 195911;
+  sensorNoiseState = 845237;
   return { state: state(), steps, terminated: false };
+}
+function uniform(stateName) {
+  if (stateName === "control") randomControlState = (1664525 * randomControlState + 1013904223) >>> 0;
+  else sensorNoiseState = (1664525 * sensorNoiseState + 1013904223) >>> 0;
+  return (stateName === "control" ? randomControlState : sensorNoiseState) / 4294967296;
+}
+function normalSensor() {
+  return Math.sqrt(-2 * Math.log(Math.max(uniform("sensor"), 1e-12))) * Math.cos(2 * Math.PI * uniform("sensor"));
 }
 function state() {
   return [...Array.from(data.qpos), ...Array.from(data.qvel)];
@@ -158,16 +170,23 @@ function stepOnce({
   action = 0,
   controller = "reference",
   disturbance = 0,
+  gain = null,
+  sensor_noise = 0,
 } = {}) {
   if (mode === "research" && Number(disturbance) !== 0)
     throw new Error(
       "External disturbances are unavailable in exact Research mode",
     );
   const before = state();
-  const controlled = mode === "stabilized" && controller === "reference";
+  const observation = sensor_noise > 0 ? before.map((v) => v + Number(sensor_noise) * normalSensor()) : before;
+  const learnedControllers = ["learned", "nonlinear", "structured"];
+  const controlled = mode === "stabilized" && ["reference", ...learnedControllers].includes(controller);
+  const activeController = learnedControllers.includes(controller) && Array.isArray(gain?.K)
+    ? gain
+    : { K: controllerGain.K, x0: [0, 0, 0, 0], u0: 0 };
   const requested = controlled
-    ? -controllerGain.K.reduce((sum, gain, i) => sum + gain * before[i], 0)
-    : Number(action) || 0;
+    ? (activeController.u0 || 0) - activeController.K.reduce((sum, coefficient, i) => sum + coefficient * (observation[i] - (activeController.x0?.[i] || 0)), 0)
+    : controller === "random" ? -3 + 6 * uniform("control") : controller === "zero" ? 0 : Number(action) || 0;
   const clippedAction = Math.max(-3, Math.min(3, requested));
   data.ctrl[0] = clippedAction;
   const pulse = Number.isFinite(Number(disturbance)) ? Number(disturbance) : 0;
@@ -202,6 +221,46 @@ function stepOnce({
         : null,
   };
 }
+
+// Browser training data uses the same MuJoCo transition and feedback law as
+// the live simulator. Excitation is added after feedback and clipped by the
+// actuator bounds. Train/evaluation trajectories use disjoint RNG streams.
+function collectTransitions({ samples = 500, seed = 0, split = 0.8 } = {}) {
+  const count = Math.max(20, Math.min(5000, Math.floor(samples)));
+  const trainCount = Math.floor(count * split);
+  const rngFor = (initialSeed) => {
+    let s = (initialSeed >>> 0) || 1;
+    return () => { s = (1664525 * s + 1013904223) >>> 0; return s / 4294967296; };
+  };
+  const collect = (n, streamSeed) => {
+    const rng = rngFor(streamSeed);
+    const uniform = (lo, hi) => lo + (hi - lo) * rng();
+    const X = [], Xn = [], U = [];
+    let x = [uniform(-0.25, 0.25), uniform(-0.16, 0.16), uniform(-0.3, 0.3), uniform(-0.25, 0.25)];
+    reset(x);
+    for (let i = 0; i < n; i++) {
+      if (i > 0 && i % 250 === 0) {
+        x = [uniform(-0.25, 0.25), uniform(-0.16, 0.16), uniform(-0.3, 0.3), uniform(-0.25, 0.25)];
+        reset(x);
+      }
+      const before = state();
+      const feedback = -controllerGain.K.reduce((sum, gain, j) => sum + gain * before[j], 0);
+      const input = Math.max(-3, Math.min(3, feedback + uniform(-0.7, 0.7)));
+      const after = stepOnce({ mode: "free", controller: "off", action: input }).state;
+      X.push(before); U.push([input]); Xn.push(after); x = after;
+    }
+    const columns = (rows) => rows.length ? rows[0].map((_, j) => rows.map((row) => row[j])) : [];
+    return { X: columns(X), Xn: columns(Xn), U: columns(U) };
+  };
+  const train = collect(trainCount, Number(seed) >>> 0);
+  const test = collect(count - trainCount, (Number(seed) + 0x9e3779b9) >>> 0);
+  reset();
+  return { train, test, samples: count, train_samples: trainCount, test_samples: count - trainCount,
+    state_order: ["cart position", "pole angle", "cart velocity", "pole angular velocity"],
+    control_dt: model.opt.timestep * frameSkip, dt: model.opt.timestep * frameSkip,
+    reference_A: controllerGain.A, reference_B: controllerGain.B,
+    excitation: "independent uniform action perturbation ±0.7 added to reference LQR" };
+}
 let queue = Promise.resolve();
 self.onmessage = ({ data: message }) => {
   queue = queue
@@ -223,6 +282,8 @@ async function handleMessage(message) {
       self.postMessage({ id: message.id, result: reset(message.state) });
     else if (message.op === "step")
       self.postMessage({ id: message.id, result: stepOnce(message) });
+    else if (message.op === "collect")
+      self.postMessage({ id: message.id, result: collectTransitions(message) });
     else if (message.op === "advance") {
       const count = Math.max(1, Math.min(100, Math.floor(message.count || 1)));
       const samples = [];

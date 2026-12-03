@@ -54,6 +54,17 @@ export const experiments = [
     group: "noise",
   },
   {
+    id: "sample-efficiency",
+    title: "Sample efficiency",
+    system: "Pendulum-v1 and InvertedPendulum-v5",
+    regime: "100–2,500 transitions",
+    description: "Published prediction error across episode-order training subsets.",
+    finding: "The saved medians do not show a consistent sample-efficiency advantage for the structured model; more transitions do not guarantee more independent information.",
+    limitation: "Subsets reorder portions of one fixed collection and do not represent independent training datasets.",
+    figure: "physics_sample_efficiency.png",
+    group: "noise",
+  },
+  {
     id: "control",
     title: "Closed-loop stabilization",
     system: "Pendulum-v1 and InvertedPendulum-v5",
