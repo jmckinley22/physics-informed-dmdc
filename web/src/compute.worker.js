@@ -134,7 +134,7 @@ def dmdc_workflow(data):
  scales=np.maximum(np.sqrt(np.mean(train['X']**2,axis=1)),1e-6)
  def metrics(pred,model_obj):
   one=np.column_stack([model_obj.predict_step(test['X'][:,i],test['U'][:,i]) for i in range(test['X'].shape[1])])
- one_error=one-test['Xn']; rolled=np.asarray(pred[1:])-rollout_next[:,:len(pred)-1].T
+  one_error=one-test['Xn']; rolled=np.asarray(pred[1:])-rollout_next[:,:len(pred)-1].T
   return {'one_step_rmse':float(np.sqrt(np.mean(one_error**2))),'normalized_one_step_rmse':float(np.sqrt(np.mean((one_error/scales[:,None])**2))),'rollout_rmse':float(np.sqrt(np.mean(rolled**2)))}
  def pack(model_obj,eq,ctl):
   A,B=lin(model_obj,eq); vals=np.linalg.eigvals(A)

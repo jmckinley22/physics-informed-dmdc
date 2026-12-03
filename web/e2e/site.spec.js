@@ -80,7 +80,7 @@ test("live DMDc collects MuJoCo data, fits matrices, predicts recursively, and e
   await expect(page.getByText(/Fit completed/)).toBeVisible({ timeout: 150_000 });
   await expect(page.getByRole("heading", { name: "Live model identification and prediction" })).toBeVisible();
   await expect(page.getByText(/DMDc LQR gain K/)).toBeVisible();
-  await expect(page.getByRole("img", { name: /actual and DMDc prediction/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /actual and DMDc prediction/ }).first()).toBeVisible();
   const learned = page.getByRole("option", { name: "DMDc-derived LQR" });
   await expect(learned).toBeEnabled();
   expect(errors).toEqual([]);

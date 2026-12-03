@@ -97,7 +97,7 @@ export function EigenvaluePlot({ series = [], closedLoop = false }) {
   const size = 280, center = size / 2, unit = 82;
   const vals = series.flatMap((s) => s.values || []);
   if (!vals.length) return <p className="plot-empty">Eigenvalues unavailable.</p>;
-  const maxAbs = Math.max(1.25, ...vals.map((v) => Math.hypot(v.real, v.imag)) * 1.08);
+  const maxAbs = Math.max(1.25, ...vals.map((v) => Math.hypot(v.real, v.imag))) * 1.08;
   const factor = unit / maxAbs;
   return <div className="eigen-panel"><svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${closedLoop ? "Closed-loop " : "Open-loop "}eigenvalues and unit circle`}>
     <line x1="20" x2={size-20} y1={center} y2={center} stroke="#aeb8bc"/><line x1={center} x2={center} y1="20" y2={size-20} stroke="#aeb8bc"/>
