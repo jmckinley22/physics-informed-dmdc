@@ -9,3 +9,47 @@
 .published-inline{margin:12px 0}.published-inline img{display:block;max-width:100%;max-height:360px;object-fit:contain}.published-inline figcaption{font-size:12px;color:var(--muted);margin-top:6px}
 .research-table{border-collapse:collapse;width:100%;font-size:12px;margin:12px 0}.research-table th,.research-table td{border-bottom:1px solid var(--line);padding:7px 5px;text-align:right}.research-table th:first-child,.research-table td:first-child{text-align:left}.research-table th{font-weight:600;color:#435058}
 .warning{color:#8a4b12!important;border-left:3px solid #bb772c;padding-left:10px}
+
+/* Experiment workspace hierarchy */
+main{max-width:1280px}
+header{padding-inline:max(calc((100vw - 1280px)/2),24px)}
+footer{padding-inline:max(calc((100vw - 1280px)/2),24px)}
+.lab-shell{display:grid;gap:14px;margin-bottom:34px;min-width:0}
+.experiment-navigation{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.experiment-navigation button{padding:9px 13px;border:1px solid var(--accent);border-radius:3px;background:#fff;color:var(--accent);font-size:13px;cursor:pointer}
+.experiment-navigation button.chosen{background:#eaf2ef;color:#1e5143}
+.lab-heading{display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.lab-heading h2{font-size:22px;margin:0}
+.lab-heading p{flex:1 1 420px;margin:0;color:var(--muted);font-size:14px;line-height:1.5}
+.lab-layout{display:grid;grid-template-columns:minmax(250px,300px) minmax(0,1fr);gap:16px;align-items:start;min-width:0}
+.experiment-controls,.lab-output{align-self:start;min-width:0}
+.experiment-controls{width:100%}
+.lab-output{overflow-wrap:anywhere}
+.lab-output>.dmdc-output:first-child{margin-top:0}
+.output-status,.lab-prompt{padding:11px 13px;background:var(--wash);border-left:3px solid var(--accent);color:#435058;font-size:14px;line-height:1.5}
+.simulation-workspace{display:grid;grid-template-columns:minmax(230px,.7fr) minmax(0,1.5fr);gap:14px;align-items:start;min-width:0;margin-top:14px}
+.simulation-controls,.simulation-output{align-self:start;min-width:0}
+.simulation-output{overflow:hidden}
+.sim-status{min-height:0}
+.published-result-wide{width:100%;min-width:0;padding:0 20px 16px;border-top:1px solid var(--line)}
+.published-result-wide .dmdc-output{max-width:none;border-top:0;margin-top:0}
+.published-result-wide .published-inline img{max-width:100%;max-height:none}
+.published-result-wide .research-table{table-layout:fixed;overflow-wrap:anywhere}
+.dmdc-output pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+.eigen-panel{align-items:flex-start}
+.prediction-frames{grid-template-columns:repeat(4,minmax(0,1fr))}
+.results{min-width:0}
+@media(max-width:900px){.lab-layout{grid-template-columns:minmax(220px,260px) minmax(0,1fr)}.simulation-workspace{grid-template-columns:1fr}}
+@media(max-width:760px){
+  header{padding-inline:16px}
+  footer{padding-inline:16px}
+  .lab-layout,.simulation-workspace{grid-template-columns:minmax(0,1fr)}
+  .lab-heading{display:block}
+  .lab-heading p{margin-top:6px}
+  .published-result-wide{padding-inline:0}
+  .prediction-frames{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lab-output,.simulation-output,.simulation-controls{width:100%}
+}
+@media(max-width:440px){.experiment-navigation button{flex:1 1 calc(50% - 7px)}.research-table{font-size:11px}.research-table th,.research-table td{padding:6px 3px}}
+.simulation-controls>label{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}.simulation-controls>label select,.simulation-controls>label input[type=number]{grid-column:1/-1;width:100%;padding:7px;border:1px solid var(--line);background:#fff}.simulation-controls input[type=range],.simulation-controls small{grid-column:1/-1}.technical-details{margin:14px 0;border-top:1px solid var(--line);padding-top:10px}.technical-details summary{cursor:pointer;color:var(--accent);font-size:14px}.lab-output .dmdc-output>h3:first-child{margin-top:0}
+.results-archive{margin-top:24px}.results-summary{cursor:pointer;font-size:18px;font-weight:600;color:var(--ink);list-style-position:outside}.results-summary small{display:block;margin-top:4px;color:var(--muted);font-size:13px;font-weight:400}

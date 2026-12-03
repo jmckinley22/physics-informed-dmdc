@@ -21,7 +21,9 @@ test("production page assets, accessible results, and responsive layout", async 
       (await page.request.get(new URL(href, page.url()).toString())).ok(),
     ).toBe(true);
   }
+  await page.getByText("Browse all published results").click();
   const image = page.locator(".selected-result img");
+  await image.scrollIntoViewIfNeeded();
   await expect(image).toBeVisible();
   await expect
     .poll(() => image.evaluate((x) => x.complete && x.naturalWidth > 0))
@@ -30,8 +32,49 @@ test("production page assets, accessible results, and responsive layout", async 
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
-  await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
+  await expect(page.locator(".simulation-workspace")).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("all seven experiment views keep outputs in the main column and remain responsive", async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
+  const views = [
+    ["dmd", "DMD / DMDc"],
+    ["prediction", "Identification / prediction"],
+    ["eigen", "Eigenvalues / stability"],
+    ["control", "Closed-loop LQR"],
+    ["noise", "Noise / sample efficiency"],
+    ["disturbance", "Disturbances / refinement"],
+    ["mismatch", "Structural mismatch"],
+  ];
+  for (const [id, title] of views) {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(`./#experiment-${id}`);
+    await expect(page.locator(".lab-heading h2")).toHaveText(title);
+    await expect(page.locator(`#experiment-${id}`)).toHaveAttribute("aria-current", "page");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+    expect(await page.locator(".experiment-controls").evaluate((node) => node.contains(document.querySelector(".dmdc-output")))).toBe(false);
+    if (id !== "control") await expect(page.locator(".simulation-workspace")).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`${id}-desktop.png`), fullPage: true });
+
+    if (id === "dmd") {
+      await page.getByRole("button", { name: "Run 2D DMD / DMDc reproduction" }).click();
+      await expect(page.getByText(/2D experiment computed/)).toBeVisible({ timeout: 30_000 });
+    } else if (id === "prediction" || id === "eigen" || id === "control") {
+      const buttonName = id === "prediction" ? "Collect data and compare predictions" : id === "eigen" ? "Fit models and analyze stability" : "Fit models and design controllers";
+      await page.getByRole("button", { name: buttonName }).click();
+      await expect(page.locator(".output-status")).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`${id}-loading.png`), fullPage: true });
+      await expect(page.getByText(/Fit completed/)).toBeVisible({ timeout: 90_000 });
+      if (id === "prediction") await expect(page.locator(".prediction-frames")).toBeVisible();
+      if (id === "eigen") await expect(page.getByRole("img", { name: /eigenvalues and unit circle/ })).toBeVisible();
+      if (id === "control") await expect(page.locator(".simulation-workspace")).toBeVisible();
+    }
+    await page.screenshot({ path: testInfo.outputPath(`${id}-results-desktop.png`), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.screenshot({ path: testInfo.outputPath(`${id}-mobile.png`), fullPage: true });
+  }
 });
 
 test("simulation can pause during initialization, reset, and shows a unit-specific plot", async ({
@@ -39,7 +82,7 @@ test("simulation can pause during initialization, reset, and shows a unit-specif
 }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("./");
+  await page.goto("./#experiment-control");
   const toggle = page.getByTestId("simulation-toggle");
   await toggle.click();
   await toggle.click();
@@ -79,8 +122,11 @@ test("live DMDc collects MuJoCo data, fits matrices, predicts recursively, and e
   await page.getByRole("button", { name: "Collect data and compare predictions" }).click();
   await expect(page.getByText(/Fit completed/)).toBeVisible({ timeout: 150_000 });
   await expect(page.getByRole("heading", { name: "Live model identification and prediction" })).toBeVisible();
-  await expect(page.getByText(/DMDc LQR gain K/)).toBeVisible();
   await expect(page.getByRole("img", { name: /actual and DMDc prediction/ }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Closed-loop LQR" }).click();
+  await expect(page.getByRole("heading", { name: "Learned-model feedback control" })).toBeVisible();
+  await page.getByText("Model matrices, coefficients, and fit diagnostics").click();
+  await expect(page.getByText(/DMDc LQR gain K/)).toBeVisible();
   const learned = page.getByRole("option", { name: "DMDc-derived LQR" });
   await expect(learned).toBeEnabled();
   expect(errors).toEqual([]);
@@ -280,7 +326,7 @@ test("free mode ignores the Gymnasium angle termination; research mode retains i
 test("mode, controller, playback speed, and momentary disturbance controls are accessible", async ({
   page,
 }) => {
-  await page.goto("./");
+  await page.goto("./#experiment-control");
   await expect(
     page.getByRole("combobox", { name: "Simulation mode" }),
   ).toHaveValue("stabilized");
