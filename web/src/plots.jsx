@@ -92,8 +92,8 @@ export function ComparisonPlot({ actual = [], predicted = [], label = "state" })
   </svg>;
 }
 
-export const MODEL_COLORS = { "Ground truth":"#202a30", DMD: "#1764ab", DMDc: "#1764ab", "Original DMDc":"#1764ab", "DMDc-derived LQR":"#1764ab", "Ordinary DMD":"#6554a0", "Known-B DMDc": "#6554a0", "Joint fixed feedback": "#b35c1e", "Joint excited DMDc": "#22814b", "Expanded nonlinear":"#d35d12", "Incomplete physics":"#b33b48", "Corrected physics":"#22814b", "Five-step refined LQR":"#6554a0", "Nonlinear features": "#d35d12", "Nonlinear regression":"#d35d12", "Nonlinear-regression LQR":"#d35d12", "Physics-structured":"#22814b", "Physics-structured regression":"#22814b", "Physics-structured LQR":"#22814b", "Reference":"#59666d", "Reference LQR":"#59666d", "No controller":"#a86616" };
-export function MultiSeriesTrajectoryPlot({ series = [], xLabel = "Step", yLabel = "State", thresholds = [] }) {
+export const MODEL_COLORS = { "Ground truth":"#202a30", DMD: "#1764ab", DMDc: "#1764ab", "Original DMDc":"#1764ab", "DMDc-derived LQR":"#1764ab", "Ordinary DMD":"#6554a0", "Known-B DMDc": "#6554a0", "Joint fixed feedback": "#b35c1e", "Joint excited DMDc": "#22814b", "Expanded nonlinear":"#d35d12", "Expanded nonlinear regression":"#d35d12", "Incomplete physics":"#b33b48", "Corrected physics":"#22814b", "Five-step refined LQR":"#6554a0", "Nonlinear features": "#d35d12", "Nonlinear regression":"#d35d12", "Nonlinear-regression LQR":"#d35d12", "Physics-structured":"#22814b", "Physics-structured regression":"#22814b", "Physics-structured LQR":"#22814b", "Reference":"#59666d", "Reference LQR":"#59666d", "No controller":"#a86616" };
+export function MultiSeriesTrajectoryPlot({ series = [], xLabel = "Step", yLabel = "State", thresholds = [], cursor = null }) {
   const rows = series.flatMap((item) => (item.values || []).map((value, i) => ({
     name: item.name, color: item.color || MODEL_COLORS[item.name] || "#357462",
     x: item.xValues?.[i] ?? i, y: Number(value),
@@ -109,6 +109,7 @@ export function MultiSeriesTrajectoryPlot({ series = [], xLabel = "Step", yLabel
     {ticks(xmin,xmax,4).map((v,i)=><text key={i} x={X(v)} y={height-18} textAnchor="middle">{fmt(v)}</text>)}
     {thresholds.map((value) => <line key={value} x1={pad.l} x2={width-pad.r} y1={Y(value)} y2={Y(value)} style={{ stroke: "#a6472b", strokeDasharray: "5 4" }}><title>CartPole task boundary: {value} rad</title></line>)}
     {series.map((item,i)=>{const points=(item.values||[]).map((y,j)=>({x:item.xValues?.[j]??j,y:Number(y)})).filter(p=>Number.isFinite(p.y));return points.length>1?<polyline key={`${item.name}-${i}`} fill="none" stroke={item.color||MODEL_COLORS[item.name]||"#357462"} strokeWidth={item.name==="Ground truth"?3:2} strokeDasharray={item.name==="Ground truth"?undefined:"6 3"} points={points.map(p=>`${X(p.x)},${Y(p.y)}`).join(" ")}/>:null})}
+    {Number.isFinite(cursor) && <line x1={X(cursor)} x2={X(cursor)} y1={pad.t} y2={height-pad.b} style={{ stroke: "#475d75", strokeDasharray: "3 4" }}><title>Playback step {cursor}</title></line>}
     <text x={width/2} y={height-2} textAnchor="middle">{xLabel}</text><text transform={`translate(14 ${height/2}) rotate(-90)`} textAnchor="middle">{yLabel}</text>
   </svg><ul className="plot-legend">{series.map((item,i)=><li key={`${item.name}-${i}`} style={{"--model-color":item.color||MODEL_COLORS[item.name]||"#357462"}}>{item.name}</li>)}</ul></div>;
 }

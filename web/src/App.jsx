@@ -6,6 +6,7 @@ import { environmentIds, getEnvironment } from "./environments/catalog";
 import { experiments, loadCoverage } from "./researchData";
 import { ComparisonPlot, EigenvaluePlot, LinePlot, MODEL_COLORS, MultiSeriesTrajectoryPlot } from "./plots";
 import MissingPhysics from "./MissingPhysics";
+import savedPendulumReplay from "./savedPendulumReplay.json";
 import { ControlEvidence, DmdFoundation, PredictionEvidence, predictionPresets } from "./PaperSections";
 import "./style.css";
 
@@ -49,15 +50,40 @@ function Introduction() {
     <p className="eyebrow">Johns Hopkins University · Mathematical Methods for Engineers</p>
     <h1>{PROJECT_TITLE}</h1>
     <p className="authors">Jackson McKinley and Grant Lawley</p>
-    <p className="lede">Can we learn mechanical dynamics from measurements and actuator inputs, predict motion, and design effective feedback? Our Pendulum study also asks whether more training data can compensate for missing physics.</p>
+    <p className="lede">Use dynamic mode decomposition with control to identify mechanical systems from measurements and actuator inputs, predict motion, and design feedback.</p>
     <div className="resource-links">
       <a className="primary-link" href={ASSET("dmdc_final_paper.pdf")}>Read the paper (PDF)</a>
-      <a href="#experiment-mismatch">Explore the main experiment</a>
       <a href={`https://github.com/${REPOSITORY}`}>GitHub repository</a>
       <a href={ASSET("research_reproduction.ipynb")}>Reproduction notebook</a>
     </div>
   </section>;
 }
+function OverviewExperiments() {
+  const step = savedPendulumReplay.forecast_horizon;
+  return <section className="overview-experiments" aria-labelledby="overview-extension">
+    <section className="overview-extension">
+      <div>
+        <p className="study-kicker">Independent research extension</p>
+        <h2 id="overview-extension">Missing Physics</h2>
+        <p>Can more training data compensate for an incorrectly specified physical model?</p>
+        <a className="primary-link" href="#experiment-mismatch">Open synchronized Pendulum demonstration</a>
+      </div>
+      <div>
+        <div className="overview-frames">
+          <PhysicsFrame environmentId="Pendulum-v1" label="Ground truth" state={savedPendulumReplay.truth[step]} />
+          <PhysicsFrame environmentId="Pendulum-v1" label="Incomplete physics" state={savedPendulumReplay.trajectories["Incomplete physics"][step]} />
+        </div>
+        <p className="caption">Saved native research episode · ground truth and incomplete physics at step {step}</p>
+      </div>
+    </section>
+    <nav className="overview-pathways" aria-label="Paper demonstrations">
+      <a href="#experiment-dmd"><strong>DMD &amp; DMDc</strong><span>Identify dynamics from snapshots</span></a>
+      <a href="#experiment-prediction"><strong>Predict Motion</strong><span>Compare learned model forecasts</span></a>
+      <a href="#experiment-control"><strong>Optimal Control</strong><span>Run feedback on the physical simulator</span></a>
+    </nav>
+  </section>;
+}
+
 function CartPoleFrame({ state, label }) {
   const x = Math.max(30, Math.min(130, 80 + (state?.[0] || 0) * 40));
   const theta = state?.[1] || 0;
@@ -71,7 +97,7 @@ function PhysicsFrame({ environmentId, state, label }) {
   const theta = Number(state?.[0]) || 0;
   const pivot = { x: 80, y: 40 }, length = 29;
   const tip = { x: pivot.x + Math.sin(theta) * length, y: pivot.y - Math.cos(theta) * length };
-  return <figure className="prediction-frame" style={{ "--plant-color": MODEL_COLORS[label] || "#357462" }}><svg viewBox="0 0 160 90" role="img" aria-label={`${label}, pendulum angle ${theta.toFixed(3)} radians, angular velocity ${(state?.[1] || 0).toFixed(3)} radians per second`}><circle cx={pivot.x} cy={pivot.y} r="4" fill="#87999a"/><line x1={pivot.x} y1={pivot.y} x2={tip.x} y2={tip.y} stroke="var(--plant-color)" strokeWidth="4"/><circle cx={tip.x} cy={tip.y} r="7" fill="var(--plant-color)"/><text x="7" y="84">θ = {(Number(state?.[0]) || 0).toFixed(2)} rad</text></svg><figcaption>{label}</figcaption></figure>;
+  return <figure className="prediction-frame" style={{ "--plant-color": MODEL_COLORS[label] || "#357462" }}><svg viewBox="0 0 160 90" role="img" aria-label={`${label}, pendulum angle ${theta.toFixed(3)} radians, angular velocity ${(state?.[1] || 0).toFixed(3)} radians per second`}><circle cx={pivot.x} cy={pivot.y} r="4" fill="#87999a"/><line x1={pivot.x} y1={pivot.y} x2={tip.x} y2={tip.y} stroke="var(--plant-color)" strokeWidth="4"/><circle cx={tip.x} cy={tip.y} r="7" fill="var(--plant-color)"/></svg><figcaption>{label}<small className="plant-readout">θ = {theta.toFixed(2)} rad</small></figcaption></figure>;
 }
 function TrajectoryPlayback({ step, setStep, maxStep, playback, setPlayback, speed, setSpeed, label = "Trajectory", compact = false }) {
   const maximum = Math.max(0, Math.min(maxStep, 200));
@@ -548,29 +574,33 @@ function MultiControllerWorkspace({ environmentId, workflow, initialState, names
   </section>;
 }
 
-function MismatchForecast({ result, step, setStep, playback, setPlayback }) {
+const replayLabels = { DMDc: "Original DMDc", "Expanded nonlinear": "Expanded nonlinear regression" };
+
+function MismatchForecast({ result, saved, step, setStep, playback, setPlayback }) {
   const paths = [["Ground truth", result.truth], ...Object.entries(result.trajectories)];
-  return <section className="mismatch-live">
+  return <section className="mismatch-live" aria-label={saved ? "Saved representative research trajectory" : "Newly computed browser trajectory"}>
+    <p className="study-kicker">{saved ? "Saved representative research trajectory · native Python" : "Newly computed browser trajectory"}</p>
+    <p className="replay-condition">{saved
+      ? <>Fixed-budget study · drag {result.evaluation_drag} · {result.fit_transitions.toLocaleString()} fitted transitions · one held-out episode</>
+      : <>Training drag {result.training_drag} · evaluation drag {result.evaluation_drag} · {result.fit_transitions.toLocaleString()} fitted transitions</>}</p>
     <div className="prediction-frames mismatch-frames">{paths.map(([label, path]) =>
-      <PhysicsFrame key={label} environmentId="Pendulum-v1" label={label} state={path[Math.min(step, path.length - 1)]} />
+      <PhysicsFrame key={label} environmentId="Pendulum-v1" label={replayLabels[label] ?? label} state={path[Math.min(step, path.length - 1)]} />
     )}</div>
     <TrajectoryPlayback step={step} setStep={setStep} maxStep={result.forecast_horizon} playback={playback}
       setPlayback={setPlayback} label="Mismatch forecast" compact />
-    <MultiSeriesTrajectoryPlot xLabel="Forecast step" yLabel="Angle (rad)"
-      series={paths.map(([name, path]) => ({ name, values: path.map(state => state[0]) }))} />
-    <p className="caption">Training drag {result.training_drag.toFixed(2)} · evaluation drag {result.evaluation_drag.toFixed(2)}.
-      Playback uses one newly computed held-out trajectory with common torque inputs.</p>
-    <div className="table-scroll"><table className="research-table"><thead><tr><th>Model</th><th>Normalized rollout RMSE</th><th>First 0.05 rad violation · one trajectory</th><th>Fitted parameters</th></tr></thead>
-      <tbody>{Object.entries(result.metrics).map(([label, metric]) => <tr key={label}>
-        <td>{label}{label === "Corrected physics" && " (diagnostic)"}</td><td>{metric.normalized_rollout_rmse.toExponential(2)}</td>
-        <td>{metric.first_violation ?? "None in tested steps"}</td><td>{result.models[label].parameters}</td>
-      </tr>)}</tbody></table></div>
-    <p>The aggregate study estimates reliable horizons over many trajectories. This forecast shows when each model first exceeds the tolerance on one trajectory.</p>
-    <details className="technical-details"><summary>Why omitted drag affects forecasts</summary>
-      <p>The plant uses angular acceleration 15 sin(θ) + 3u − dω|ω|. The incomplete fit can only adjust the coefficients of sin(θ), u and ω. A larger dataset can improve those estimates while leaving the missing quadratic term unresolved.</p>
-    </details>
-    <details className="technical-details"><summary>Fitted coefficients and linearizations</summary>
-      {Object.entries(result.models).map(([label, model]) => <section key={label}><h4>{label}</h4><pre>{JSON.stringify(model, null, 2)}</pre></section>)}
+    <details className="technical-details replay-diagnostics">
+      <summary>Trajectory plot and single-episode diagnostics</summary>
+      <MultiSeriesTrajectoryPlot xLabel="Forecast step" yLabel="Angle (rad)" cursor={step}
+        series={paths.map(([label, path]) => ({ name: replayLabels[label] ?? label, values: path.map(state => state[0]) }))} />
+      <p className="caption">All four forecasts start at the same recorded state and receive the same torque sequence. A first violation describes this replay only.</p>
+      <div className="table-scroll"><table className="research-table"><thead><tr><th scope="col">Model</th><th scope="col">Normalized rollout RMSE</th><th scope="col">First angular error over 0.05 rad</th>{result.models && <th scope="col">Fitted parameters</th>}</tr></thead>
+        <tbody>{Object.entries(result.metrics).map(([label, metric]) => <tr key={label}>
+          <th scope="row">{replayLabels[label] ?? label}</th><td>{metric.normalized_rollout_rmse.toExponential(2)}</td>
+          <td>{metric.first_violation ?? "None in tested steps"}</td>{result.models && <td>{result.models[label].parameters}</td>}
+        </tr>)}</tbody></table></div>
+      {result.models && <details className="technical-details"><summary>Fitted coefficients and linearizations</summary>
+        {Object.entries(result.models).map(([label, model]) => <section key={label}><h4>{replayLabels[label] ?? label}</h4><pre>{JSON.stringify(model, null, 2)}</pre></section>)}
+      </details>}
     </details>
   </section>;
 }
@@ -590,8 +620,8 @@ function LiveMismatch({ selected, config, onSelect, revision }) {
   const [step, setStep] = useState(0);
   const [playback, setPlayback] = useState(false);
   const active = run?.key === key ? run : null;
-  const result = active?.result;
-  const horizon = result?.forecast_horizon;
+  const displayed = active?.result ?? savedPendulumReplay;
+  const horizon = displayed.forecast_horizon;
   const updateOptions = (change) => setOptions({ ...advanced, ...change, selection: selectedKey });
   const select = (nextDrag, budget) => {
     setOptions(null);
@@ -634,6 +664,8 @@ function LiveMismatch({ selected, config, onSelect, revision }) {
       });
       if (id !== request.current) return;
       const count = forecast.fit_transitions;
+      setPlayback(false);
+      setStep(0);
       setRun({ key, result: forecast, message: `Fit completed · ${count.toLocaleString()} transitions fitted${count !== sampleCount ? ` of ${sampleCount.toLocaleString()} requested (velocity-cap screening)` : ""}` });
     } catch (error) {
       if (id === request.current) setRun({ key, message: `Live demonstration failed: ${error.message}` });
@@ -642,9 +674,9 @@ function LiveMismatch({ selected, config, onSelect, revision }) {
 
   const advancedNumber = (event) => event.target.value === "" ? "" : Number(event.target.value);
   return <section className="live-study" aria-labelledby="live-mismatch-heading">
-    <p className="study-kicker">Newly computed browser experiment</p>
-    <h3 id="live-mismatch-heading">Live demonstration</h3>
-    <p>Fit the models to a fresh browser collection and forecast one held-out Pendulum trajectory. The models share its initial state and recorded torque sequence.</p>
+    <h3 id="live-mismatch-heading" className="sr-only">Synchronized Pendulum demonstration</h3>
+    <MismatchForecast result={displayed} saved={!active?.result} step={step} setStep={setStep} playback={playback} setPlayback={setPlayback} />
+    <p className="live-settings-label">New browser fit · settings follow the selected factorial cell</p>
     <div className="live-controls">
       <label>Training budget<select value={selected.sample_count} onChange={(event) => select(selected.drag, Number(event.target.value))}>
         {config.sample_counts.map((value) => <option key={value} value={value}>{value.toLocaleString()} transitions</option>)}
@@ -654,6 +686,7 @@ function LiveMismatch({ selected, config, onSelect, revision }) {
       </select></label>
       <button className="text-button" type="button" onClick={fit} disabled={!valid || active?.busy}>Run Live Demonstration</button>
     </div>
+    {active?.message && <p className="output-status" role="status">{active.message}</p>}
     <details className="technical-details">
       <summary>Advanced live settings</summary>
       <div className="live-controls">
@@ -666,8 +699,6 @@ function LiveMismatch({ selected, config, onSelect, revision }) {
       {!valid && <p role="alert">Enter a whole training budget from 100 to 4,000, drag from 0 to {config.drags.at(-1)}, and a whole-number seed.</p>}
     </details>
     {advanced && <p className="caption">Live settings · {sampleCount.toLocaleString()} requested transitions · drag {drag} · seed {seed}{frozen ? " · frozen zero-drag fit" : ""}</p>}
-    {active?.message && <p className="output-status" role="status">{active.message}</p>}
-    {result && <MismatchForecast result={result} step={step} setStep={setStep} playback={playback} setPlayback={setPlayback} />}
   </section>;
 }
 
@@ -823,7 +854,7 @@ function Experiment({ experiment, preset = null }) {
     <div className="experiment-content">
       <div className="lab-heading">
         <h2>{({dmd:"Physical DMD versus DMDc",prediction:"Live prediction comparison",eigen:"Stability",control:"Live feedback comparison",noise:"Noise and data",disturbance:"Disturbances"})[experiment]}</h2>
-        <p>{({dmd:"Does explicitly modeling the control input improve physical trajectory predictions?",prediction:"When does accurate mechanical structure improve forecasts?",eigen:"Which learned modes decay, oscillate, or diverge near equilibrium?",control:"Fit local models and compare their LQRs on matched simulator initial conditions.",noise:"How do training noise and sample count affect held-out prediction?",disturbance:"How do physical disturbances change prediction and recovery?"})[experiment]}</p>
+        <p>{({dmd:"Does explicitly modeling the control input improve physical trajectory predictions?",prediction:"When does accurate mechanical structure improve forecasts?",eigen:"Which learned modes decay, oscillate, or diverge near equilibrium?",control:"Fit local models and compare their LQRs on separate simulator instances with matched initial conditions.",noise:"How do training noise and sample count affect held-out prediction?",disturbance:"How do physical disturbances change prediction and recovery?"})[experiment]}</p>
       </div>
       <div className={`lab-layout lab-${experiment}`}>
         <aside className="panel controls experiment-controls">
@@ -1151,13 +1182,12 @@ export default function App() {
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
-  const showMissing = view === "overview" || view === "mismatch";
 
   return <>
     <Header view={view} />
     <main id="top">
-      {view === "overview" && <Introduction />}
-      {showMissing && <MissingPhysics LiveDemonstration={LiveMismatch} />}
+      {view === "overview" && <><Introduction /><OverviewExperiments /></>}
+      {view === "mismatch" && <MissingPhysics LiveDemonstration={LiveMismatch} />}
       {view === "dmd" && <>
         <DmdFoundation />
         <details className="technical-details physical-comparison">
@@ -1170,8 +1200,15 @@ export default function App() {
         <ControlEvidence />
         <Experiment experiment="control" />
       </div>}
-      {!showMissing && !["dmd", "prediction", "control"].includes(view) && <FurtherExploration key={view} view={view} />}
+      {!["overview", "mismatch", "dmd", "prediction", "control"].includes(view) && <FurtherExploration key={view} view={view} />}
     </main>
-    <footer>From Data to Dynamics · Johns Hopkins University</footer>
+    <footer className="site-footer">
+      <span>From Data to Dynamics · Johns Hopkins University</span>
+      <nav aria-label="Research resources">
+        <a href={ASSET("dmdc_final_paper.pdf")}>Paper and references</a>
+        <a href="#methods">Methodology</a>
+        <a href={`https://github.com/${REPOSITORY}/blob/main/research/citation_audit.md`}>Provenance audit</a>
+      </nav>
+    </footer>
   </>;
 }

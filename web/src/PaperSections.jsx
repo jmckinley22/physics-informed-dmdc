@@ -62,8 +62,8 @@ export function DmdFoundation() {
       <p className="section-question">How much of the dynamics can the snapshots reveal?</p>
     </div>
     <div className="formula-pair">
-      <article><h3>Dynamic mode decomposition</h3><p className="physics-equation">xₖ₊₁ = Axₖ</p><p>Pair current states in <b>X</b> with their successors in <b>X′</b>. DMD fits <b>A</b> by least squares across the snapshot columns.</p></article>
-      <article><h3>Dynamic mode decomposition with control</h3><p className="physics-equation">xₖ₊₁ = Axₖ + Buₖ</p><p>Stack recorded inputs <b>U</b> below <b>X</b> to form <b>Ω</b>. The regression <b>[Â B̂] = X′Ω†</b> estimates the state and input effects together.</p></article>
+      <article><h3>Dynamic mode decomposition</h3><p className="physics-equation">xₖ₊₁ = Axₖ</p><p>Pair current states in <b>X</b> with their successors in <b>X′</b>. DMD fits <b>A</b> by least squares across the snapshot columns. <a href="https://doi.org/10.3934/jcd.2014.1.391">Tu et al. (2014)</a></p></article>
+      <article><h3>Dynamic mode decomposition with control</h3><p className="physics-equation">xₖ₊₁ = Axₖ + Buₖ</p><p>Stack recorded inputs <b>U</b> below <b>X</b> to form <b>Ω</b>. The regression <b>[Â B̂] = X′Ω†</b> estimates the state and input effects together. <a href="https://doi.org/10.1137/15M1013857">Proctor et al. (2016)</a></p></article>
     </div>
     <details className="technical-details">
       <summary>Snapshots, SVD, and the pseudoinverse</summary>
@@ -145,6 +145,7 @@ export function PredictionEvidence({ preset }) {
       {preset === "pendulum"
         ? <p>The structured model matches the nonlinear acceleration and semi-implicit update. It clips torque requests to the simulator’s limit. The two direct regressions use the broad-motion requests as logged, so the comparison includes actuator clipping.</p>
         : <p>Structure gives the lowest pooled one-step error. Direct nonlinear regression gives the lowest 50-step endpoint error, yet leaves the task’s ±0.2 rad angle region in 39 of 40 forecasts. All 40 reach the evaluation horizon without numerical divergence for each model.</p>}
+      <p className="caption">Open-loop forecasts advance learned models using recorded inputs. <a href={preset === "pendulum" ? "https://gymnasium.farama.org/v1.2.0/environments/classic_control/pendulum/" : "https://gymnasium.farama.org/v1.2.0/environments/mujoco/inverted_pendulum/"}>Farama Foundation (2025), Gymnasium 1.2.0</a></p>
       {error && <p role="alert">{error}</p>}
       {filtered.length > 0 && <div className="table-scroll"><table className="research-table paper-metrics">
         <thead><tr><th scope="col">Model</th><th scope="col">Raw one-step RMSE</th><th scope="col">Normalized one-step RMSE</th><th scope="col">Pooled rollout RMSE</th><th scope="col">50-step endpoint RMSE</th></tr></thead>
@@ -161,7 +162,21 @@ export function ControlEvidence() {
     <div>
       <p className="study-kicker">Paper Section 4 · native Python experiments</p>
       <h2 id="control-evidence-heading">Optimal Control</h2>
-      <p>A learned model’s local dynamics can design an LQR that balances upright regulation against actuator effort. For u = −Kx, the local closed-loop operator is A − BK. In the tested upright trials, forecast differences coexist with similar control costs.</p>
+      <p>LQR uses a local model to balance upright regulation against actuator effort. The stabilizing Riccati solution <i>P</i> gives the gain <i>K</i>. <a href="https://books.google.com/books/about/Optimal_Control.html?id=LgUqAQAAMAAJ">Anderson and Moore (1990)</a></p>
+      <div className="lqr-equations" aria-label="LQR objective, gain, and closed-loop dynamics">
+        <div><span>Objective</span><math aria-label="J equals the sum from k equals zero to infinity of x k transpose Q x k plus u k transpose R u k">
+          <mi>J</mi><mo>=</mo><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><mn>0</mn></mrow><mo>∞</mo></munderover>
+          <mo>(</mo><msup><msub><mi>x</mi><mi>k</mi></msub><mi>T</mi></msup><mi>Q</mi><msub><mi>x</mi><mi>k</mi></msub><mo>+</mo><msup><msub><mi>u</mi><mi>k</mi></msub><mi>T</mi></msup><mi>R</mi><msub><mi>u</mi><mi>k</mi></msub><mo>)</mo>
+        </math></div>
+        <div><span>Gain</span><math aria-label="K equals R plus B transpose P B, inverted, times B transpose P A">
+          <mi>K</mi><mo>=</mo><msup><mrow><mo>(</mo><mi>R</mi><mo>+</mo><msup><mi>B</mi><mi>T</mi></msup><mi>P</mi><mi>B</mi><mo>)</mo></mrow><mrow><mo>−</mo><mn>1</mn></mrow></msup><msup><mi>B</mi><mi>T</mi></msup><mi>P</mi><mi>A</mi>
+        </math></div>
+        <div><span>Closed loop</span><math aria-label="Under u k equals minus K x k, x k plus one equals A minus B K times x k">
+          <msub><mi>u</mi><mi>k</mi></msub><mo>=</mo><mo>−</mo><mi>K</mi><msub><mi>x</mi><mi>k</mi></msub><mo>,</mo>
+          <msub><mi>x</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><mo>(</mo><mi>A</mi><mo>−</mo><mi>B</mi><mi>K</mi><mo>)</mo><msub><mi>x</mi><mi>k</mi></msub>
+        </math></div>
+      </div>
+      <p>Each live controller applies its command to a physical simulator instance and reads the next measured state. In Predict Motion, open-loop forecasts recursively advance the learned models.</p>
       <table className="condition-table control-costs">
         <caption>CartPole mean per-step quadratic cost · {paper.control.trial_count} matched trials</caption>
         <thead><tr><th scope="col">Controller</th><th scope="col">Cost</th></tr></thead>

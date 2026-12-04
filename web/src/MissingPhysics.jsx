@@ -147,15 +147,17 @@ export default function MissingPhysics({ LiveDemonstration }) {
 
   return <section className="paper-section missing-section" id="missing-physics" aria-labelledby="missing-heading">
     <div className="section-heading">
-      <p className="study-kicker">Published aggregate results · native Python experiments</p>
+      <p className="study-kicker">Independent research extension</p>
       <h2 id="missing-heading">Missing Physics</h2>
       <p className="section-question">Can more training data compensate for an incorrectly specified physical model?</p>
       <p className="physics-equation" aria-label="Angular acceleration equals fifteen sine theta plus three u minus d omega times absolute omega">α = 15 sin(θ) + 3u <strong>− dω|ω|</strong></p>
-      <p>The simulator includes quadratic drag. The incomplete structured model omits it. Expanded nonlinear regression receives the drag feature in advance, and the corrected structured model uses it as an informed diagnostic reference.</p>
+      <p>The simulator includes quadratic drag. The incomplete structured model omits it. Expanded nonlinear regression receives the drag feature in advance, and the corrected structured model uses it as an informed diagnostic reference. The plant extends <a href="https://gymnasium.farama.org/v1.2.0/environments/classic_control/pendulum/">Gymnasium Pendulum-v1 (Farama Foundation, 2025)</a>.</p>
     </div>
     {error && <p role="alert">Saved study unavailable ({error}). <button className="quiet-button" onClick={() => { setError(""); retry(attempt + 1); }}>Retry loading data</button></p>}
     {!study && !error && <p role="status">Loading the saved factorial study…</p>}
     {study && <>
+      <LiveDemonstration selected={cell} config={config} onSelect={select} revision={selectionRevision} />
+      <h3 className="aggregate-heading">Published aggregate results <span>· native Python experiments</span></h3>
       <p className="metric-definition"><strong>Reliable horizon.</strong> The longest forecast prefix, up to {config.horizon} steps, during which at least {100 * config.minimum_coverage}% of evaluated trajectories stay within {config.epsilon_radians} rad of the reference angle at every step. It measures empirical coverage and gives no formal safety guarantee.</p>
       <FactorialMap study={study} selected={cell} select={selectCell} />
       <BudgetComparison low={low} high={high} ceiling={config.horizon} />
@@ -169,7 +171,6 @@ export default function MissingPhysics({ LiveDemonstration }) {
         <p>Each cell compares fits on paired training records. The pointwise 95% intervals resample paired repeats. Budgets share held-out trajectories, and some conditions share random draws. The grid covers measured drag levels only. It leaves the ranking crossover between 0 and 0.1 unresolved.</p>
         <p>Rollout RMSE uses training-scaled coordinate errors. Errors are capped at {format.format(config.failure_penalty)} and receive that penalty after numerical failure. The log ratio uses the paper’s error floor of 10⁻¹². Horizons at {config.horizon} reach the evaluation ceiling. The observed pattern applies to the sampled excitation, plant, and training budgets.</p>
       </details>
-      <LiveDemonstration selected={cell} config={config} onSelect={select} revision={selectionRevision} />
     </>}
   </section>;
 }

@@ -27,6 +27,19 @@ test("production page assets, accessible results, and responsive layout", async 
   }
   const principal = page.getByRole("navigation", { name: "Principal sections" });
   await expect(principal.getByRole("link")).toHaveCount(6);
+  await expect(page.locator(".overview-frames .prediction-frame")).toHaveCount(2);
+  await expect(page.locator(".suitability-map")).toHaveCount(0);
+  await page.getByRole("link", { name: "Open synchronized Pendulum demonstration" }).click();
+  const savedReplay = page.getByRole("region", { name: "Saved representative research trajectory" });
+  await expect(savedReplay.locator(".prediction-frame")).toHaveCount(5);
+  await expect(savedReplay.getByText(/2,500 fitted transitions/)).toBeVisible();
+  const firstFrame = savedReplay.getByRole("img", { name: /Ground truth/ });
+  const initialFrame = await firstFrame.getAttribute("aria-label");
+  await savedReplay.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(firstFrame).not.toHaveAttribute("aria-label", initialFrame);
+  await savedReplay.getByRole("button", { name: "Pause", exact: true }).click();
+  await savedReplay.getByRole("button", { name: "Restart", exact: true }).click();
+  await expect(savedReplay.getByLabel("Mismatch forecast step")).toHaveValue("0");
   await expect(page.locator(".suitability-map button")).toHaveCount(25);
   await expect(page.getByRole("heading", { name: "Drag 2 · 100 transitions" })).toBeVisible();
   await expect(page.getByText("31 → 42 steps")).toBeVisible();
@@ -38,7 +51,8 @@ test("production page assets, accessible results, and responsive layout", async 
   await expect(page.getByRole("combobox", { name: "Quadratic drag", exact: true })).toHaveValue("2");
   await expect(page.getByText("-29.7 steps", { exact: true })).toBeVisible();
   await expect(page.getByText(/95% pointwise interval \[-30.7, -28.8\]/)).toBeVisible();
-  await expect(page.locator(".mismatch-frames")).toHaveCount(0);
+  await expect(savedReplay.locator(".prediction-frame")).toHaveCount(5);
+  await expect(page.getByRole("region", { name: "Newly computed browser trajectory" })).toHaveCount(0);
   expect(workers).toEqual([]);
   await page.getByRole("button", { name: "Penalized normalized rollout error" }).click();
   await expect(page.getByText("-1.41", { exact: true }).last()).toBeVisible();
@@ -137,7 +151,7 @@ test("original 2D DMD and DMDc reproduce the closed-loop spectrum and excitation
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("./");
-  await page.getByRole("link", { name: "DMD & DMDc" }).click();
+  await page.getByRole("link", { name: "DMD & DMDc", exact: true }).click();
   await expect(page.getByText(/ordinary DMD identifies the closed-loop spectrum 0.5 and 0.1/i)).toBeVisible();
   await expect(page.getByText(/1.40 × 10⁻¹⁵/)).toBeVisible();
   const plot = page.locator(".spectrum-study").getByRole("img", { name: /eigenvalues and unit circle/ });
@@ -157,7 +171,7 @@ test("live DMDc collects MuJoCo data, fits matrices, predicts recursively, and e
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("./");
-  await page.getByRole("link", { name: "Predict Motion" }).click();
+  await page.getByRole("link", { name: "Predict Motion", exact: true }).click();
   await page.locator(".settings-panel").evaluate(node => { node.open = true; });
   await page.getByLabel("Training transitions").fill("150");
   await page.getByLabel("Forecast horizon").selectOption("5");
@@ -171,7 +185,7 @@ test("live DMDc collects MuJoCo data, fits matrices, predicts recursively, and e
   await expect(page.getByRole("heading", { name: "Broad Pendulum motion" })).toBeVisible();
   await expect(page.getByText("9.20e-8", { exact: true })).toBeVisible();
   await expect(page.getByRole("img", { name: /Paper Figure 2/ })).toBeVisible();
-  await page.getByRole("link", { name: "Optimal Control" }).click();
+  await page.getByRole("link", { name: "Optimal Control", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Optimal Control", exact: true })).toBeVisible();
   await page.locator(".settings-panel").evaluate(node => { node.open = true; });
   await page.getByLabel("Training transitions").fill("150");
@@ -492,11 +506,13 @@ test("live mismatch adopts grid parameters and discards a pending result for old
   const budget = page.getByRole("combobox", { name: "Training budget", exact: true });
   const live = page.locator(".live-study");
   await expect(budget).toHaveValue("100");
-  await expect(live.locator("details").first()).not.toHaveAttribute("open", "");
+  await expect(live.locator(":scope > details")).not.toHaveAttribute("open", "");
   let releaseRuntime;
   const waiting = new Promise((resolve) => { releaseRuntime = resolve; });
   let markRequested;
   const runtimeRequested = new Promise((resolve) => { markRequested = resolve; });
+  const saved = live.getByRole("region", { name: "Saved representative research trajectory" });
+  const computed = live.getByRole("region", { name: "Newly computed browser trajectory" });
   await page.route("**/pyodide.mjs", async (route) => {
     markRequested();
     await waiting;
@@ -505,16 +521,20 @@ test("live mismatch adopts grid parameters and discards a pending result for old
   await run.click();
   await runtimeRequested;
   try {
+    await expect(live.getByRole("status")).toContainText("Fitting four models");
+    await expect(saved.locator(".prediction-frame")).toHaveCount(5);
     await budget.selectOption("250");
     await expect(page.getByRole("heading", { name: "Drag 2 · 250 transitions" })).toBeVisible();
     await expect(run).toBeEnabled();
-    await expect(live.locator(".mismatch-frames")).toHaveCount(0);
+    await expect(computed).toHaveCount(0);
+    await expect(saved.locator(".prediction-frame")).toHaveCount(5);
     await run.click();
   } finally {
     releaseRuntime();
   }
   await expect(live.getByRole("status")).toContainText(/Fit completed · 250 transitions fitted/, { timeout: 120_000 });
-  await expect(live.locator(".mismatch-frames .prediction-frame")).toHaveCount(5);
+  await expect(computed.locator(".prediction-frame")).toHaveCount(5);
+  await expect(saved).toHaveCount(0);
   await live.getByRole("button", { name: "Play", exact: true }).click();
   await expect.poll(async () => Number(await live.getByLabel("Mismatch forecast step").inputValue())).toBeGreaterThan(0);
   await live.getByRole("button", { name: "Pause", exact: true }).click();
@@ -522,7 +542,8 @@ test("live mismatch adopts grid parameters and discards a pending result for old
   await expect(live.getByLabel("Mismatch forecast step")).toHaveValue("0");
   await live.getByText("Advanced live settings", { exact: true }).click();
   await live.getByLabel("Freeze coefficients fitted at zero drag").check();
-  await expect(live.locator(".mismatch-frames")).toHaveCount(0);
+  await expect(computed).toHaveCount(0);
+  await expect(saved.locator(".prediction-frame")).toHaveCount(5);
   await run.click();
-  await expect(live.getByText(/Training drag 0.00 · evaluation drag 2.00/)).toBeVisible();
+  await expect(live.getByText(/Training drag 0 · evaluation drag 2/)).toBeVisible();
 });
