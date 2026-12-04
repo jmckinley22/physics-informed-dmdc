@@ -1,20 +1,19 @@
-# When Physics Helps and Hurts Data-Driven System Identification
+# From Data to Dynamics: Predictive Modeling and Optimal Control of Simulated Systems via DMDc
 
 **Authors:** Jackson McKinley and Grant Lawley
 
-This repository contains the paper and reproduction code for data-driven model identification and control comparisons for Gymnasium Pendulum-v1 and InvertedPendulum-v5. It includes the original DMDc baseline, an unconstrained nonlinear-feature regression baseline, a physics-structured estimator, and a five-step refinement. The structured model is this project’s implementation; it is not the piDMD algorithm.
-
-The repository includes the revised [paper PDF](output/pdf/dmdc_final_paper.pdf), [LaTeX source](report/dmdc_final_paper.tex), custom style, and the selected figures referenced by the manuscript. Raw trajectories, generated result tables, exploratory outputs, ZIP exports, and LaTeX build intermediates remain ignored. See [report/README.md](report/README.md) for paper and Overleaf instructions.
+The Johns Hopkins Mathematical Methods for Engineers project derives dynamic mode decomposition and its controlled extension, then applies the fitted models to simulated mechanical prediction and regulation. Read the [course paper](output/pdf/dmdc_final_paper.pdf), [native LaTeX](report/dmdc_final_paper.tex), [citation and evidence audit](research/citation_audit.md), and [reproduction notebook](notebooks/research_reproduction.ipynb). The [paper README](report/README.md) links the full-length archive and presentation materials.
 
 ## Research question
 
-Under what conditions does known mechanical structure improve data-driven identification, and when does it become a liability?
+How can Dynamic Mode Decomposition with Control be used to identify, predict, and control mechanical systems, and how does incorporating physical knowledge affect its performance?
 
-1. **Learning Motion.** Accurate structure gives excellent broad Pendulum-v1 predictions. On InvertedPendulum-v5 it improves one-step error, while direct nonlinear regression has the best 50-step prediction.
-2. **Breaking the Assumptions.** The original refit-versus-transfer study shows a reversal when quadratic drag is missing. The new factorial study confirms that reversal at each of five sample budgets. At the strongest drag, expanding the training data from 100 to 2,500 transitions improves the median flexible horizon from 31 to 42 steps. Incomplete physics stays near 12. The matched kinematic comparison reaches the 50-step ceiling in both variants.
-3. **Controlling Motion.** The tested local LQRs show similar regulation despite the forecast differences. Quadratic drag has a zero derivative at the upright equilibrium and can still affect motion away from equilibrium.
+1. **DMD and DMDc.** The reference-paper example recovers closed-loop eigenvalues with DMD and open-loop eigenvalues with known-input-matrix DMDc. Independent excitation allows joint identification when the augmented snapshots have full row rank.
+2. **Predicting motion.** Accurate structure gives close broad-motion Pendulum-v1 predictions. In InvertedPendulum-v5, structure reduces one-step error while direct nonlinear regression has the lowest clean 50-step endpoint error.
+3. **Controlling motion.** CartPole controllers designed with DMDc, nonlinear regression, and structured regression yield similar local LQR costs to the simulator-reference controller.
+4. **Missing physics.** The factorial study varies quadratic drag and training budget. At maximum drag, incomplete physics rises from 11 to 12 median reliable steps, expanded nonlinear regression rises from 31 to 42, and corrected physics reaches 50 at both budgets. The matched-feature ablation reaches the 50-step ceiling with both variants.
 
-Read the [manuscript](output/pdf/dmdc_final_paper.pdf), [research audit](research/audit.md), [related-work comparison](research/related_work.md), and [reproduction notebook](notebooks/research_reproduction.ipynb).
+The archived manuscript, scripts, and notebooks retain supporting studies on transfer, measurement noise, sample efficiency, trajectory refinement, disturbances, and recovery.
 
 ## Reproduce the factorial study and matched-feature comparison
 
@@ -44,7 +43,7 @@ python -m pip install -e '.[dev]'
 From the repository root, run these commands in order. The clean comparison collects training, validation, and test trajectories; the robustness stage adds noisy identification, noisy feedback, and sample-efficiency studies; the finalizer creates the paired summaries and figures. The disturbance command runs physical process/actuator/combined disturbance, five-step fitting, and impulse-recovery experiments. The structural-mismatch command runs four drag levels with ten independent training collections, separate validation/test sets, and validation-only model selection. The last command renders the manuscript figures from the saved result tables into `report/figures/`.
 
 ```bash
-python experiments/reproduce_paper.py
+python experiments/reproduce_paper.py --output results/dmdc_reproduction
 python experiments/physics_informed_comparison.py --output results/physics_informed --seeds 10
 python experiments/physics_informed_robustness.py --data results/physics_informed --output results/physics_informed
 python experiments/finalize_physics_study.py
@@ -67,16 +66,16 @@ Process-disturbance levels are scaled to clean training velocity RMS; actuator-n
 
 ## Build the paper
 
-Install TeX Live (or MacTeX) with `latexmk`, then run from the repository root:
+Install TeX Live (or MacTeX) with `latexmk`, Biber, and biblatex-apa, then run from the repository root:
 
 ```bash
 latexmk -cd -pdf -interaction=nonstopmode -halt-on-error -outdir=../output/pdf report/dmdc_final_paper.tex
 ```
 
-This produces `output/pdf/dmdc_final_paper.pdf`. The bibliography is embedded in the LaTeX source. To continue editing in Overleaf, upload the contents of `report/` (source, style, and `figures/`) as the project root and select `dmdc_final_paper.tex` with pdfLaTeX. See the [paper README](report/README.md) for details.
+This produces `output/pdf/dmdc_final_paper.pdf`. The APA bibliography is generated with Biber from `report/references.bib`. To continue editing in Overleaf, upload the contents of `report/` (source, bibliography, style, and `figures/`) as the project root and select `dmdc_final_paper.tex` with pdfLaTeX. See the [paper README](report/README.md) for details.
 
 To create the complete Overleaf handoff from the current checkout, run `python experiments/export_overleaf.py`. It writes `output/overleaf_export.zip`, including the paper, its figures and the reproduction notebooks with code. Stage intended new source files first so the exporter can use the versioned file list. The ZIP omits raw data, cached outputs, earlier drafts, and build files.
 
 ## Reliability-study interpretation
 
-The reliable horizon is the largest tested prefix (up to 50 steps) meeting a 0.05-radian angle-error tolerance on at least 90% of validation trajectories. It is an empirical statistic rather than a stability or safety guarantee. Target-condition validation for frozen models is separate from evaluating their nominal advertised horizon under unseen physics. The study uses fresh collection streams for each of ten repeats; original clean/noise intervals retain their earlier, fixed-collection interpretation. The unified notebook ties together nominal identification, structural mismatch and feedback. The original notebooks supply supporting diagnostics.
+The reliable horizon is the largest tested prefix (up to 50 steps) meeting a 0.05-radian angle-error tolerance on at least 90% of evaluated trajectories. The main factorial comparison reports descriptive horizons from held-out test trajectories. It is an empirical statistic rather than a stability or safety guarantee. Target-condition validation for frozen models is separate from evaluating their nominal advertised horizon under unseen physics. The study uses fresh collection streams for each of ten repeats; original clean/noise intervals retain their earlier, fixed-collection interpretation. The unified notebook ties together nominal identification, structural mismatch and feedback. The original notebooks supply supporting diagnostics.

@@ -22,7 +22,8 @@ def export(destination: Path) -> Path:
     if len(figures) != len(set(figures)):
         raise ValueError('Duplicate figure assets in manuscript')
     contents = {'main.tex': manuscript.encode(),
-                'coursework.sty': (ROOT / 'report/coursework.sty').read_bytes()}
+                'coursework.sty': (ROOT / 'report/coursework.sty').read_bytes(),
+                'references.bib': (ROOT / 'report/references.bib').read_bytes()}
     for name in figures:
         source = ROOT / 'report/figures' / name
         if source.parent != ROOT / 'report/figures':
@@ -56,12 +57,15 @@ def export(destination: Path) -> Path:
                             '    print("Figures ready. Compile main.tex in Overleaf.")\n']
             data = (json.dumps(notebook, ensure_ascii=False, indent=1) + '\n').encode()
         contents[f'reproduction/{name}'] = data
+    contents['reproduction/web/public/THIRD_PARTY_NOTICES.txt'] = (
+        ROOT / 'web/public/THIRD_PARTY_NOTICES.txt'
+    ).read_bytes()
     contents['README_OVERLEAF.md'] = f'''# Overleaf handoff
 
 Jackson McKinley and Grant Lawley — Mathematical Methods for Engineers
 
 Upload this ZIP as a new Overleaf project. Set `main.tex` as the main document
-and use pdfLaTeX. The bibliography is embedded; BibTeX is not required.
+and use pdfLaTeX. The APA bibliography is built with Biber from references.bib.
 All {len(figures)} referenced figures are included, with relative paths.
 
 Overleaf compiles the paper. Run Python locally using `reproduction/README.md`.
@@ -84,7 +88,7 @@ Run locally from this reproduction/ directory, using Python 3.11:
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[dev]'
-python experiments/reproduce_paper.py
+python experiments/reproduce_paper.py --output results/dmdc_reproduction
 python experiments/physics_informed_comparison.py --output results/physics_informed --seeds 10
 python experiments/physics_informed_robustness.py --data results/physics_informed --output results/physics_informed
 python experiments/finalize_physics_study.py

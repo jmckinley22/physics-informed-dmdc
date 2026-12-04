@@ -1,4 +1,7 @@
-"""Reproduce Proctor et al. (2014), Section IV-A, and verify joint recovery."""
+"""Reproduce Proctor et al. (2016), Section 4.1, and verify joint recovery.
+
+https://doi.org/10.1137/15M1013857
+"""
 import argparse
 from pathlib import Path
 import sys

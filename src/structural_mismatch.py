@@ -12,7 +12,11 @@ MODEL_ORDER=('DMDc','Nonlinear features','Incomplete physics','Corrected physics
 DEPLOYABLE=MODEL_ORDER[:3]
 
 class DragPendulumEnv(PendulumEnv):
-    """Pendulum-v1 integration with -drag * omega * abs(omega) in acceleration."""
+    """Adapt Gymnasium v1.2.0 Pendulum-v1 with quadratic drag before integration.
+
+    https://github.com/Farama-Foundation/Gymnasium/blob/v1.2.0/gymnasium/envs/classic_control/pendulum.py
+    The Gymnasium MIT notice is recorded in web/public/THIRD_PARTY_NOTICES.txt.
+    """
     def __init__(self,drag=0.):
         super().__init__(render_mode=None)
         if not np.isfinite(drag) or drag<0:raise ValueError('drag must be finite and nonnegative')

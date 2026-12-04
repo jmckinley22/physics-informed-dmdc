@@ -20,6 +20,32 @@ NAMES={'Original DMDc':'DMDc','Nonlinear features':'Nonlinear','Physics-informed
 COLORS={'DMDc':'#1764ab','Nonlinear':'#d35d12','Structured':'#22814b','Structured LS':'#22814b',
         'Five-step':'#a33883','Reference LQR':'#696969','Zero':'#a77a14','Random':'#bd3c35'}
 
+def render_cartpole_lqr(results, output, metrics):
+    """Plot the saved nominal trajectories and their ten-seed cost summaries."""
+    controllers = ['Original DMDc', 'Nonlinear features', 'Physics-informed',
+                   'Physics-reference LQR']
+    labels = ['DMDc', 'Nonlinear', 'Structured', 'Reference']
+    styles = ['-', '--', '-.', ':']
+    colors = [COLORS[NAMES[name]] for name in controllers]
+    cartpole = metrics[metrics.environment.eq('InvertedPendulum-v5')]
+    costs = cartpole.groupby('controller').mean_state_cost.agg(['mean', 'std']).loc[controllers]
+    fig, (trajectory, cost) = plt.subplots(1, 2, figsize=(7, 2.7), layout='constrained')
+    for name, label, style, color in zip(controllers, labels, styles, colors):
+        filename = f"rollout_InvertedPendulum-v5_{name.replace(' ', '_')}_100.npz"
+        with np.load(results / 'physics_informed/trajectories' / filename) as data:
+            trajectory.plot(data['states'][:, 1], label=label, linestyle=style, color=color)
+    trajectory.set(xlabel='Step', ylabel='Pole angle (rad)', title='Nominal trial, seed 100')
+    trajectory.legend(frameon=False, ncol=2, fontsize=8)
+    cost.bar(labels, costs['mean'], yerr=costs['std'], color=colors, capsize=3)
+    cost.set(ylabel='Quadratic cost per step', title='Mean across 10 matched trials')
+    cost.tick_params(axis='x', labelsize=8)
+    for axis in (trajectory, cost):
+        axis.grid(axis='y', alpha=.23)
+        axis.set_axisbelow(True)
+    fig.savefig(output / 'cartpole_lqr.pdf')
+    plt.close(fig)
+
+
 def run(results,output):
     output.mkdir(parents=True,exist_ok=True)
     plt.rcParams.update({'font.family':'DejaVu Sans','font.size':9,'axes.titlesize':10,'axes.labelsize':9,
@@ -31,6 +57,10 @@ def run(results,output):
     fit=pd.read_csv(results/'disturbance_extension/tables/noise_aware_measurement_fit.csv')
     control=pd.read_csv(results/'disturbance_extension/tables/physical_disturbance_control.csv')
     cleanctl=pd.read_csv(results/'physics_informed/tables/closed_loop_metrics.csv')
+    render_cartpole_lqr(results, output, cleanctl)
+    paper_spectrum = results/'dmdc_reproduction/figures/paper_eigenvalues.png'
+    if paper_spectrum.is_file():
+        shutil.copy2(paper_spectrum, output/'paper_eigenvalues.png')
     mismatch=results/'structural_mismatch/study/figures'
     for name in ['mismatch_prediction.png','mismatch_reliability.png','mismatch_selection.png']:
         if (mismatch/name).is_file():shutil.copy2(mismatch/name,output/name)

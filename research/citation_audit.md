@@ -1,8 +1,38 @@
 # Citation and evidence audit
 
-This audit covers all 21 bibliography entries and the locations where the manuscript uses them. References are numbered in order of first use. DOI links point to the version of record. The ICLR entries link to the conference papers, and the 2026 preprint identifies the reviewed version. The simulator and solver citations identify the versions used in the research.
+## Condensed course paper
 
-## External claims
+The [APA bibliography](../report/references.bib) has 11 entries. The text cites Schmid and Tu for DMD, Proctor and colleagues for augmented regression and the two-state example, Brunton and colleagues and Kaiser and colleagues for sparse identification with control, and Baddoo and colleagues for their distinct constraints on linear operators. Anderson and Moore support Riccati-based discrete LQR. Efron supports bootstrap resampling. The corresponding source records appear in the full-length audit below. The Gymnasium entries identify the tagged 1.2.0 implementations, including the semi-implicit angle update and the CartPole termination rule. The XML specifies RK4, a 0.02-second integration step and a ±3 command bound. [Release](https://github.com/Farama-Foundation/Gymnasium/releases/tag/v1.2.0) · [CartPole XML](https://github.com/Farama-Foundation/Gymnasium/blob/v1.2.0/gymnasium/envs/mujoco/assets/inverted_pendulum.xml)
+
+### Implementation provenance
+
+| Material | Provenance |
+|---|---|
+| DMD and DMDc | The project implementations in [dmd.py](../src/dmd.py) and [dmdc.py](../src/dmdc.py) implement the published snapshot methods. The [reproduction script](../experiments/reproduce_paper.py) credits Section 4.1 of Proctor et al. (2016). Its two-input synthetic test is a separate project verification. The browser also computes an independent-excitation demonstration on the original one-input example. |
+| Mechanical regression | [physics_informed.py](../src/physics_informed.py) defines the project's fixed-feature and acceleration-plus-kinematics regressions. Pendulum update logic follows the versioned Gymnasium source. The quadratic-drag subclass alters acceleration before the inherited environment's observation encoding. CartPole kinematic reconstruction is the project's approximation. |
+| Simulator software and assets | Native CartPole uses Gymnasium and MuJoCo. Browser CartPole loads the Gymnasium XML through the packaged MuJoCo WebAssembly dependency. The Pendulum worker adapts the Gymnasium update. The upstream MIT attribution is included in the [distributed third-party notice](../web/public/THIRD_PARTY_NOTICES.txt). The XML contents were compared with the tagged source. |
+| Feedback | [lqr_controller.py](../src/lqr_controller.py) calls SciPy's discrete Riccati solver for the established LQR design. The weights, actuator clipping, learned and simulator-reference linearizations, and measured rollouts are project implementation and evaluation choices. |
+| Figures | The synthetic spectrum, nominal trajectories, and suitability map come from project outputs. The [CartPole LQR figure renderer](../experiments/render_manuscript_figures.py) uses four archived seed-100 trajectories and the ten-seed mean and standard deviation of the saved per-step quadratic costs. |
+
+Source references establish the origin of the mathematical methods and simulator assets. A line-by-line origin for all pre-existing glue code is unavailable, so the audit makes no originality claim for those files.
+
+### Verification against saved outputs
+
+- **Linear verification.** The reference example's saved table gives ordinary DMD eigenvalues 0.5 and 0.1, and the known-input fit recovers diagonal entries 1.5 and 0.1. The separately excited joint fit has matrix errors of approximately 1.40e−15 and 1.10e−15.
+- **Nominal prediction.** The saved clean table, JSON metrics, and matched-episode comparison support the Pendulum errors and spectral interpretation and the CartPole one-step, pooled, endpoint, threshold, and conditioning comparisons. These measurements use their original sample denominators.
+- **Feedback.** Grouping the saved CartPole trials by controller yields 10 completions each for DMDc, nonlinear, structured, and reference, and zero for random or zero action. The state-plus-action averages round to 0.03649, 0.03654, 0.03658, and 0.03656, respectively.
+- **Missing physics.** The run directory for study `a226307897c9` and its [published aggregate](../web/public/assets/drag_factorial_v1.json) agree across 25 cells and 250 condition-by-repeat collections. The saved fit records contain 1,500 completed fits with zero test numerical failures. All five zero-drag cells favor incomplete physics and all 20 positive-drag cells favor expanded nonlinear regression. At maximum drag, the 100- and 2,500-transition median horizons are 11 and 12 for incomplete physics, 31 and 42 for expanded, and 50 and 50 for corrected. Both matched variants attain 50 for every saved fit.
+- **Preservation.** The full-length TeX and PDF match commit `38fdb1a` byte for byte. Noise, standalone sample efficiency, optimizer refinement, transfer and selection details, physical disturbance and recovery studies, and the three appendices remain available through the archive and supplementary repository materials.
+
+The 12-page course PDF includes its title page and bibliography. TeXcount counted 2,936 body prose words, plus 144 from an independent count of the abstract within the title page, for approximately 3,080 qualifying words. This excludes headings, captions, tables, mathematical expressions, references, and web materials. Hyphenation and TeXcount tokenization can change the count slightly. All pages were rendered and inspected, and the final build reported no undefined citations, undefined references, or overfull boxes.
+
+### Remaining review
+
+The drag crossover location and reliability beyond 50 steps are unresolved. The clean CartPole feedback conclusions apply to small deviations within the tested actuator constraints. Both authors should review derivations, metric denominators, and study limitations together using the [study guide](author_study_guide.md). PDF submission approval and author rehearsal remain open.
+
+## Full-length manuscript external claims
+
+The original audit covers all 21 numbered references in the archived manuscript. DOI links point to the version of record. Conference and preprint entries identify the versions reviewed.
 
 | Citation key | Source checked | Claim supported and scope |
 |---|---|---|
