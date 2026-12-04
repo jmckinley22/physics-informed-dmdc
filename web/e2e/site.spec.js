@@ -7,7 +7,7 @@ test("production page assets, accessible results, and responsive layout", async 
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("./");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "When Physics Helps and Hurts System Identification",
+    "From Data to Dynamics: Predictive Modeling and Optimal Control of Simulated Systems via DMDc",
   );
   await expect(
     page.getByRole("link", { name: "Read the paper (PDF)" }),
@@ -36,7 +36,7 @@ test("production page assets, accessible results, and responsive layout", async 
   expect(errors).toEqual([]);
 });
 
-test("three principal and four supporting experiments execute and remain responsive", async ({ page }, testInfo) => {
+test("four principal and three supporting experiments execute and remain responsive", async ({ page }, testInfo) => {
   test.setTimeout(600_000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -53,7 +53,7 @@ test("three principal and four supporting experiments execute and remain respons
   for (const [id, title] of views) {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`./#experiment-${id}`);
-    await expect(page.getByRole("navigation", { name: "Principal investigations" }).getByRole("button")).toHaveCount(3);
+    await expect(page.getByRole("navigation", { name: "Principal investigations" }).getByRole("button")).toHaveCount(4);
     await expect(page.locator(".lab-heading h2")).toHaveText(title);
     await expect(page.locator(`#experiment-${id}`)).toHaveAttribute("aria-current", "page");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
@@ -122,7 +122,6 @@ test("original 2D DMD and DMDc reproduce the closed-loop spectrum and excitation
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("./");
-  await page.getByText("Supporting experiments", { exact: true }).click();
   await page.getByRole("button", { name: "DMD and DMDc" }).click();
   await page.getByText("Experiment settings").click();
   await page.getByText("Synthetic 2D mathematical verification", { exact: true }).click();

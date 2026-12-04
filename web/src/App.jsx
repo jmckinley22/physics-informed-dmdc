@@ -10,11 +10,13 @@ import "./style.css";
 const ASSET = (name) => `${import.meta.env.BASE_URL}assets/${name}`;
 const REPOSITORY =
   import.meta.env.VITE_REPOSITORY || "jmckinley22/physics-informed-dmdc";
+const PROJECT_TITLE = "From Data to Dynamics: Predictive Modeling and Optimal Control of Simulated Systems via DMDc";
+
 function Header() {
   return (
     <header>
       <a className="brand" href="#top">
-        Physics-Informed DMDc
+        From Data to Dynamics
       </a>
       <nav>
         <a href="#laboratory">Interactive lab</a>
@@ -28,12 +30,13 @@ function Introduction() {
   return (
     <section className="intro">
       <p className="eyebrow">
-        Johns Hopkins University · Mathematical Engineering
+        Johns Hopkins University · Mathematical Methods for Engineers
       </p>
-      <h1>When Physics Helps and Hurts System Identification</h1>
+      <h1>{PROJECT_TITLE}</h1>
       <p className="lede">
-        Physical knowledge can improve learned dynamics. What happens when the assumed physics is incomplete?
-        We test how training data and model mismatch affect forecasts and feedback control in two mechanical systems.
+        Use snapshots and recorded inputs to identify DMD and DMDc models, forecast mechanical motion,
+        and design optimal feedback. A separate Pendulum study tests how missing physics and training volume
+        affect the reliability of forecasts.
       </p>
       <p className="authors">
         Jackson McKinley and Grant Lawley · Johns Hopkins University
@@ -564,14 +567,15 @@ function MismatchForecast({ result, step, setStep, playback, setPlayback, speed,
 }
 
 const experimentGroups = [
-  { id: "prediction", label: "Learning Motion", supporting: [["dmd", "DMD and DMDc"], ["eigen", "Stability"], ["noise", "Noise and data"]] },
-  { id: "mismatch", label: "Breaking the Assumptions", supporting: [] },
+  { id: "dmd", label: "DMD and DMDc", supporting: [["eigen", "Stability"]] },
+  { id: "prediction", label: "Learning Motion", supporting: [["noise", "Noise and data"]] },
   { id: "control", label: "Controlling Motion", supporting: [["disturbance", "Disturbances and five-step refinement"]] },
+  { id: "mismatch", label: "Breaking the Assumptions", supporting: [] },
 ];
 const experimentIds = experimentGroups.flatMap(({ id, supporting }) => [id, ...supporting.map(([key]) => key)]);
 const readExperiment = () => {
   const requested = window.location.hash.replace(/^#experiment-/, "");
-  return experimentIds.includes(requested) ? requested : "prediction";
+  return experimentIds.includes(requested) ? requested : "dmd";
 };
 
 function Laboratory() {
@@ -747,7 +751,7 @@ function Experiment({ experiment }) {
   const safeState = sim.state?.every(Number.isFinite) ? sim.state : sim.initialState;
   const names = sim.environment.stateNames;
   const angleIndex = environmentId === "Pendulum-v1" ? 0 : 1;
-  const publishedId = experiment === "noise" ? (noiseView === "sample" ? "sample-efficiency" : "noise") : ({ dmd: "cartpole-local", prediction: "cartpole-local", control: "control", disturbance: "disturbance", mismatch: "drag" })[experiment];
+  const publishedId = experiment === "noise" ? (noiseView === "sample" ? "sample-efficiency" : "noise") : ({ prediction: "cartpole-local", control: "control", disturbance: "disturbance", mismatch: "drag" })[experiment];
   const publishedExperiment = experiments.find((item) => item.id === publishedId);
   return (
     <div className="experiment-content">
@@ -778,7 +782,8 @@ function Experiment({ experiment }) {
             <label>{noiseView === "feedback" ? "Feedback observation-noise SD" : "Training observation noise"}<output>{noiseView === "feedback" ? sim.sensorNoise.toFixed(3) : `${(100 * measurementNoise).toFixed(1)}% RMS`}</output><input aria-label={noiseView === "feedback" ? "Feedback observation noise" : "Training observation noise"} type="range" min="0" max={noiseView === "feedback" ? ".1" : ".2"} step=".005" value={noiseView === "feedback" ? sim.sensorNoise : measurementNoise} onChange={(e) => noiseView === "feedback" ? sim.setSensorNoise(+e.target.value) : setMeasurementNoise(+e.target.value)} /></label>
             <div className="experiment-list"><button className={noiseView === "measurement" ? "chosen" : ""} onClick={() => {setNoiseView("measurement");sim.setSensorNoise(0);}}>Training noise</button><button className={noiseView === "feedback" ? "chosen" : ""} onClick={() => setNoiseView("feedback")}>Feedback observation noise</button><button className={noiseView === "sample" ? "chosen" : ""} onClick={() => { setNoiseView("sample"); sim.setSensorNoise(0); setSampleCount(100); }}>Smaller sample</button></div>
           </>}
-          {experiment === "eigen" && <>
+          {experiment === "dmd" && <details className="published-result-wide"><summary>Saved reference-paper reproduction</summary><figure className="published-inline"><img loading="lazy" src={ASSET("paper_eigenvalues.png")} alt="Saved comparison of open-loop and closed-loop eigenvalues for the two-state example"/><figcaption>Numerical reproduction of Proctor et al. (2016) using the project’s Python implementation.</figcaption></figure></details>}
+      {experiment === "eigen" && <>
             <label>Open- or closed-loop<select aria-label="Linearization mode" value={stabilityMode} onChange={(e) => setStabilityMode(e.target.value)}><option value="open">Open loop</option><option value="closed">Closed loop</option></select></label>
             {workflow?.model?.eigenvectors && <><label>Eigenmode<select aria-label="Eigenmode" value={eigenMode} onChange={(e) => setEigenMode(+e.target.value)}>{workflow.model.eigenvectors.map((_, i) => <option key={i} value={i}>Mode {i + 1}: λ={workflow.model.eigenvalues[i].real.toFixed(3)} {workflow.model.eigenvalues[i].imag < 0 ? "−" : "+"} {Math.abs(workflow.model.eigenvalues[i].imag).toFixed(3)}i</option>)}</select></label><label>Initial perturbation<output>{eigenAmplitude.toFixed(3)}</output><input aria-label="Eigenmode amplitude" type="range" min=".005" max=".2" step=".005" value={eigenAmplitude} onChange={(e) => setEigenAmplitude(+e.target.value)} /></label>{Math.abs(workflow.model.eigenvalues[eigenMode]?.imag || 0) > 1e-8 && <label>Complex-mode phase<output>{eigenPhase.toFixed(2)} rad</output><input aria-label="Eigenmode phase" type="range" min="0" max="6.283" step=".05" value={eigenPhase} onChange={(e) => setEigenPhase(+e.target.value)} /></label>}<button className="secondary" onClick={applyEigenPerturbation}>Set physical initial state from this eigenmode</button></>}
           </>}
@@ -848,7 +853,8 @@ function Experiment({ experiment }) {
           {workflow && ["prediction","eigen","control","noise","disturbance"].includes(experiment) && <div className="dmdc-output">
             {experiment !== "control" && <h3>{experiment === "eigen" ? "Physical eigenvalue and stability analysis" : experiment === "control" ? "Learned-model feedback control" : experiment === "noise" ? "Live noise / sample-size identification" : experiment === "disturbance" ? "Live physical disturbance response" : experiment === "mismatch" ? "Live structural mismatch comparison" : "Live model identification and prediction"}</h3>}
             {(["noise","disturbance"].includes(experiment)) && <section className="primary-motion"><h4>{experiment === "noise" ? "Clean held-out trajectory · fitted models" : "Physical disturbance forecast"}</h4><div className="prediction-frames">{[["Ground truth",workflow.truth],["Original DMDc",workflow.trajectory],["Nonlinear regression",workflow.nonlinear_trajectory],["Physics-structured regression",workflow.structured_trajectory]].map(([label,path])=><PhysicsFrame key={label} environmentId={environmentId} label={label} state={path[Math.min(predictionStep,path.length-1)]||path.at(-1)} />)}</div><TrajectoryPlayback step={predictionStep} setStep={setPredictionStep} maxStep={workflow.truth.length-1} playback={playback} setPlayback={setPlayback} speed={playbackSpeed} setSpeed={setPlaybackSpeed} label={experiment === "noise" ? "Clean holdout" : "Disturbance forecast"}/><MultiSeriesTrajectoryPlot xLabel="Evaluation step" yLabel={names[angleIndex]} series={[["Ground truth",workflow.truth],["Original DMDc",workflow.trajectory],["Nonlinear regression",workflow.nonlinear_trajectory],["Physics-structured regression",workflow.structured_trajectory]].map(([name,path])=>({name,values:path.map(state=>state[angleIndex])}))}/></section>}
-            {experiment === "eigen" && <>
+            {experiment === "dmd" && <details className="published-result-wide"><summary>Saved reference-paper reproduction</summary><figure className="published-inline"><img loading="lazy" src={ASSET("paper_eigenvalues.png")} alt="Saved comparison of open-loop and closed-loop eigenvalues for the two-state example"/><figcaption>Numerical reproduction of Proctor et al. (2016) using the project’s Python implementation.</figcaption></figure></details>}
+      {experiment === "eigen" && <>
               <label>Linearization<select aria-label="Eigenvalue mode" value={stabilityMode} disabled={sim.status === "running"} onChange={(e)=>{const mode=e.target.value;setStabilityMode(mode);sim.setMode(mode==="open"?"free":"stabilized");sim.setController(mode==="open"?"off":"reference");}}><option value="open">Open loop</option><option value="closed">Closed loop · A − BK</option></select></label>
               <EigenvaluePlot series={[
                 {name:"DMDc",values:stabilityMode==="open"?workflow.model.eigenvalues:workflow.controller.closed_loop_eigenvalues},
@@ -919,8 +925,6 @@ function Experiment({ experiment }) {
           <p>{publishedExperiment.finding}</p>
           <p><strong>Limitation:</strong> {publishedExperiment.limitation}</p>
           <figure className="published-inline"><img loading="lazy" src={ASSET(publishedExperiment.figure)} alt={`Published precomputed result: ${publishedExperiment.title}`} /><figcaption>{publishedExperiment.title} · paper experiment export, not a newly computed browser result</figcaption></figure>
-          {experiment === "mismatch" && <figure className="published-inline"><img loading="lazy" src={ASSET("mismatch_selection.png")} alt="Published validation-based structural mismatch selection comparison"/><figcaption>Validation-based selection; corrected physics is a diagnostic and is excluded from the candidate set.</figcaption></figure>}
-          {experiment === "mismatch" && <figure className="published-inline"><img loading="lazy" src={ASSET("mismatch_prediction.png")} alt="Published structural mismatch prediction error comparison"/><figcaption>Refitted models across drag levels; corrected physics is an informed diagnostic reference.</figcaption></figure>}
           {experiment === "disturbance" && <figure className="published-inline"><img loading="lazy" src={ASSET(({actuator:"physical_disturbance_prediction.png",process:"physical_disturbance_prediction.png",combined:"physical_disturbance_survival.png",impulse:"impulse_recovery.png",refinement:"physical_disturbance_control_cost.png"})[disturbanceView])} alt={`Published disturbance comparison: ${disturbanceView}`}/><figcaption>{({actuator:"Published actuator-disturbance predictions",process:"Published process-disturbance predictions",combined:"Published survival under combined disturbance",impulse:"Published impulse recovery under feedback control",refinement:"Published control-cost comparison; live five-step refitting status is shown above"})[disturbanceView]}</figcaption></figure>}
           {experiment === "mismatch" && <>
             <p>Reliable horizons use a 0.05 rad tolerance, 90% empirical coverage and a 50-step cap. Each cell summarizes ten independent training collections.</p>
@@ -931,6 +935,7 @@ function Experiment({ experiment }) {
           </>}
           </div>
       </section></details>}
+      {experiment === "dmd" && <details className="published-result-wide"><summary>Saved reference-paper reproduction</summary><figure className="published-inline"><img loading="lazy" src={ASSET("paper_eigenvalues.png")} alt="Saved comparison of open-loop and closed-loop eigenvalues for the two-state example"/><figcaption>Numerical reproduction of Proctor et al. (2016) using the project’s Python implementation.</figcaption></figure></details>}
       {experiment === "eigen" && <details className="published-result-wide"><summary>Published spectral comparison</summary><figure className="published-inline"><img loading="lazy" src={ASSET("spectra_comparison.png")} alt="Published model spectral comparison"/><figcaption>Precomputed eigenvalue comparison from the paper experiments.</figcaption></figure></details>}
     </div>
   );
@@ -950,7 +955,7 @@ function Results() {
   );
   return (
     <details id="results" className="results results-archive">
-      <summary className="results-summary">Browse all published results <small>Precomputed from the paper experiments</small></summary>
+      <summary className="results-summary">Browse all published results <small>Saved course-paper and supplementary experiments</small></summary>
       {error && <p role="alert">Published metrics unavailable: {error}</p>}
       <div className="selector-row">
         <label>
@@ -1107,9 +1112,19 @@ function Methods() {
           <h3>Reproduce</h3>
           <p>
             The reproduction notebook links each experiment to its Python entry point.
-            Published plots and metric summaries come from offline runs. The browser fits
-            new coefficients and computes forecasts and feedback trajectories when you run an experiment.
+            Published plots and metric summaries load from saved Python runs. When you run an
+            experiment, the browser fits coefficients to browser-collected data and computes new
+            forecasts or feedback trajectories. Playback drawings render those states for inspection.
           </p>
+        </article>
+        <article>
+          <h3>References</h3>
+          <ul>
+            <li><a href="https://doi.org/10.1137/15M1013857">Proctor et al. (2016) · Dynamic mode decomposition with control</a></li>
+            <li><a href="https://doi.org/10.3934/jcd.2014.1.391">Tu et al. (2014) · On dynamic mode decomposition</a></li>
+            <li><a href="https://doi.org/10.1098/rspa.2022.0576">Baddoo et al. (2023) · Physics-informed dynamic mode decomposition</a></li>
+            <li>Farama Foundation (2025) · <a href="https://gymnasium.farama.org/v1.2.0/environments/classic_control/pendulum/">Pendulum-v1</a> and <a href="https://gymnasium.farama.org/v1.2.0/environments/mujoco/inverted_pendulum/">InvertedPendulum-v5</a></li>
+          </ul>
         </article>
       </div>
     </details>
@@ -1126,7 +1141,7 @@ export default function App() {
         <Methods />
       </main>
       <footer>
-        When Physics Helps and Hurts System Identification · Johns Hopkins University
+        From Data to Dynamics · Johns Hopkins University
       </footer>
     </>
   );

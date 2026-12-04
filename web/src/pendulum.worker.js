@@ -1,4 +1,4 @@
-// Original Gymnasium Pendulum-v1 dynamics in a worker.
+// Pendulum-v1 update from Gymnasium v1.2.0 (see public/THIRD_PARTY_NOTICES.txt).
 // State is unwrapped [theta, theta_dot]; the environment returns angle features,
 // but the research model convention uses the locally unwrapped angle.
 const DT = 0.05;
