@@ -5,6 +5,10 @@ test("production page assets, accessible results, and responsive layout", async 
 }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  const workers = [];
+  page.on("worker", (worker) => {
+    if (worker.url().includes("compute.worker")) workers.push(worker.url());
+  });
   await page.goto("./");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "From Data to Dynamics: Predictive Modeling and Optimal Control of Simulated Systems via DMDc",
@@ -21,6 +25,30 @@ test("production page assets, accessible results, and responsive layout", async 
       (await page.request.get(new URL(href, page.url()).toString())).ok(),
     ).toBe(true);
   }
+  const principal = page.getByRole("navigation", { name: "Principal sections" });
+  await expect(principal.getByRole("link")).toHaveCount(6);
+  await expect(page.locator(".suitability-map button")).toHaveCount(25);
+  await expect(page.getByRole("heading", { name: "Drag 2 · 100 transitions" })).toBeVisible();
+  await expect(page.getByText("31 → 42 steps")).toBeVisible();
+  await expect(page.getByText("11 → 12 steps")).toBeVisible();
+  await expect(page.getByText("50 → 50 steps")).toBeVisible();
+  await page.locator(".suitability-map").getByRole("button", { name: /Drag 2, 2,500 transitions/ }).click();
+  await expect(page.getByRole("heading", { name: "Drag 2 · 2,500 transitions" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Training budget", exact: true })).toHaveValue("2500");
+  await expect(page.getByRole("combobox", { name: "Quadratic drag", exact: true })).toHaveValue("2");
+  await expect(page.getByText("-29.7 steps", { exact: true })).toBeVisible();
+  await expect(page.getByText(/95% pointwise interval \[-30.7, -28.8\]/)).toBeVisible();
+  await expect(page.locator(".mismatch-frames")).toHaveCount(0);
+  expect(workers).toEqual([]);
+  await page.getByRole("button", { name: "Penalized normalized rollout error" }).click();
+  await expect(page.getByText("-1.41", { exact: true }).last()).toBeVisible();
+  await expect(page.getByText(/95% pointwise interval \[-1.47, -1.35\]/)).toBeVisible();
+  const figure = page.getByRole("link", { name: "Download Figure 5" });
+  await expect(figure).toHaveAttribute("download", "");
+  expect((await page.request.get(new URL(await figure.getAttribute("href"), page.url()).toString())).ok()).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await principal.getByRole("link", { name: "Further Exploration" }).click();
   await page.getByText("Browse all published results").click();
   const image = page.locator(".selected-result img");
   await image.scrollIntoViewIfNeeded();
@@ -32,20 +60,18 @@ test("production page assets, accessible results, and responsive layout", async 
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
-  await expect(page.locator("#laboratory")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test("four principal and three supporting experiments execute and remain responsive", async ({ page }, testInfo) => {
+test("paper and supplementary demonstrations execute and remain responsive", async ({ page }, testInfo) => {
   test.setTimeout(600_000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("./#experiment-dmd");
   const views = [
-    ["prediction", "Learning Motion"],
-    ["mismatch", "Breaking the Assumptions"],
-    ["control", "Controlling Motion"],
-    ["dmd", "DMD and DMDc"],
+    ["prediction", "Live prediction comparison"],
+    ["control", "Live feedback comparison"],
+    ["dmd", "Physical DMD versus DMDc"],
     ["eigen", "Stability"],
     ["noise", "Noise and data"],
     ["disturbance", "Disturbances"],
@@ -53,14 +79,15 @@ test("four principal and three supporting experiments execute and remain respons
   for (const [id, title] of views) {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`./#experiment-${id}`);
-    await expect(page.getByRole("navigation", { name: "Principal investigations" }).getByRole("button")).toHaveCount(4);
+    if (id === "dmd") await page.getByText("Additional physical DMD versus DMDc demonstration", { exact: true }).click();
+    await expect(page.getByRole("navigation", { name: "Principal sections" }).getByRole("link")).toHaveCount(6);
     await expect(page.locator(".lab-heading h2")).toHaveText(title);
-    await expect(page.locator(`#experiment-${id}`)).toHaveAttribute("aria-current", "page");
+    await expect(page.locator(`a[href="#experiment-${id}"]`)).toHaveAttribute("aria-current", "page");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
     expect(await page.locator(".experiment-controls").evaluate((node) => node.contains(document.querySelector(".dmdc-output")))).toBe(false);
     if (id === "control" && await page.locator(" .controller-copies .prediction-frame").count())
       await expect(page.locator(" .controller-copies .prediction-frame")).toHaveCount(4);
-    else await expect(page.locator("#laboratory")).toBeVisible();
+    else await expect(page.locator(".lab-layout")).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`${id}-desktop.png`), fullPage: true });
 
     await page.locator(".settings-panel").evaluate((node) => { node.open = true; });
@@ -71,7 +98,7 @@ test("four principal and three supporting experiments execute and remain respons
       await page.screenshot({ path: testInfo.outputPath(`${id}-loading.png`), fullPage: true });
       await expect(page.getByText(/Physical DMD and DMDc comparison computed/)).toBeVisible({ timeout: 90_000 });
     } else {
-      const buttonName = id === "prediction" ? "Run model comparison" : id === "eigen" ? "Analyze stability" : id === "control" ? "Fit models and design controllers" : id === "noise" ? "Fit and evaluate models" : id === "disturbance" ? "Run disturbance experiment" : "Fit mismatched models";
+      const buttonName = id === "prediction" ? "Run model comparison" : id === "eigen" ? "Analyze stability" : id === "control" ? "Fit models and design controllers" : id === "noise" ? "Fit and evaluate models" : "Run disturbance experiment";
       await page.getByRole("button", { name: buttonName }).click();
       await expect(page.locator(".output-status")).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`${id}-loading.png`), fullPage: true });
@@ -79,18 +106,6 @@ test("four principal and three supporting experiments execute and remain respons
       if (id === "prediction") await expect(page.locator(".prediction-frames")).toBeVisible();
       if (id === "eigen") await expect(page.getByRole("img", { name: /eigenvalues and unit circle/ })).toBeVisible();
       if (id === "control") await expect(page.locator(" .controller-copies .prediction-frame")).toHaveCount(4);
-    }
-    if (id === "mismatch") {
-      await expect(page.locator(".mismatch-frames .prediction-frame")).toHaveCount(5);
-      await page.getByRole("button", { name: "Start", exact: true }).click();
-      await expect.poll(async () => +(await page.getByLabel("Mismatch forecast step").inputValue())).toBeGreaterThan(0);
-      await page.getByRole("button", { name: "Pause", exact: true }).click();
-      await page.getByRole("button", { name: "Reset", exact: true }).click();
-      await expect(page.getByLabel("Mismatch forecast step")).toHaveValue("0");
-      await page.getByLabel("Mismatch coefficient protocol").selectOption("frozen");
-      await expect(page.locator(".mismatch-frames")).toHaveCount(0);
-      await page.getByRole("button", { name: "Fit mismatched models" }).click();
-      await expect(page.getByText(/Training drag 0.00 · evaluation drag 0.50/)).toBeVisible();
     }
     await page.screenshot({ path: testInfo.outputPath(`${id}-results-desktop.png`), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -122,16 +137,18 @@ test("original 2D DMD and DMDc reproduce the closed-loop spectrum and excitation
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("./");
-  await page.getByRole("button", { name: "DMD and DMDc" }).click();
-  await page.getByText("Experiment settings").click();
-  await page.getByText("Synthetic 2D mathematical verification", { exact: true }).click();
-  await page.getByRole("button", { name: "Run synthetic 2D verification" }).click();
+  await page.getByRole("link", { name: "DMD & DMDc" }).click();
+  await expect(page.getByText(/ordinary DMD identifies the closed-loop spectrum 0.5 and 0.1/i)).toBeVisible();
+  await expect(page.getByText(/1.40 × 10⁻¹⁵/)).toBeVisible();
+  const plot = page.locator(".spectrum-study").getByRole("img", { name: /eigenvalues and unit circle/ });
+  await expect(plot).toBeVisible();
+  expect(Number(await plot.locator("circle[stroke-dasharray]").getAttribute("r"))).toBeLessThan(140);
+  await page.getByRole("button", { name: "Known-B DMDc" }).click();
+  await expect(plot.locator("title").last()).toContainText("Known-B DMDc");
+  await page.getByRole("button", { name: "Run browser two-state example" }).click();
   await expect(page.getByText(/2D experiment computed/)).toBeVisible({ timeout: 150_000 });
-  await page.getByText("Computed synthetic 2D mathematical verification", { exact: true }).click();
-  await expect(page.getByText(/ordinary DMD identifies the closed-loop eigenvalues 0.5 and 0.1/i)).toBeVisible();
   await expect(page.getByText(/augmented numerical rank 2\/3/)).toBeVisible();
   await expect(page.getByText(/Independent excitation: rank 3\/3/)).toBeVisible();
-  await expect(page.getByRole("img", { name: /eigenvalues and unit circle/ })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -140,7 +157,7 @@ test("live DMDc collects MuJoCo data, fits matrices, predicts recursively, and e
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("./");
-  await page.getByRole("button", { name: "Learning Motion" }).click();
+  await page.getByRole("link", { name: "Predict Motion" }).click();
   await page.locator(".settings-panel").evaluate(node => { node.open = true; });
   await page.getByLabel("Training transitions").fill("150");
   await page.getByLabel("Forecast horizon").selectOption("5");
@@ -149,8 +166,13 @@ test("live DMDc collects MuJoCo data, fits matrices, predicts recursively, and e
   await expect(page.getByText(/Fit completed/)).toBeVisible({ timeout: 150_000 });
   await expect(page.getByRole("heading", { name: "Live model identification and prediction" })).toBeVisible();
   await expect(page.getByRole("img", { name: /trajectory comparison/ }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Controlling Motion" }).click();
-  await expect(page.getByRole("heading", { name: "Controlling Motion", exact: true })).toBeVisible();
+  await expect(page.getByText("Dashed horizontal lines mark the ±0.2 rad task angle boundary.")).toBeVisible();
+  await page.getByRole("button", { name: "Broad Pendulum motion" }).click();
+  await expect(page.getByRole("heading", { name: "Broad Pendulum motion" })).toBeVisible();
+  await expect(page.getByText("9.20e-8", { exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Paper Figure 2/ })).toBeVisible();
+  await page.getByRole("link", { name: "Optimal Control" }).click();
+  await expect(page.getByRole("heading", { name: "Optimal Control", exact: true })).toBeVisible();
   await page.locator(".settings-panel").evaluate(node => { node.open = true; });
   await page.getByLabel("Training transitions").fill("150");
   await page.locator(".settings-panel").evaluate(node => { node.open = false; });
@@ -160,7 +182,7 @@ test("live DMDc collects MuJoCo data, fits matrices, predicts recursively, and e
   await expect(page.getByText(/DMDc LQR gain K/)).toBeVisible();
   await expect(page.locator(" .controller-copies .prediction-frame")).toHaveCount(4);
   await page.getByRole("button", { name: "Start all" }).click();
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(page.locator(".multi-controller-workspace").getByRole("table")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -457,9 +479,50 @@ test("a failed numerical runtime can be retried without reloading the page", asy
   const runtime = "**/pyodide.mjs";
   await page.route(runtime, (route) => route.abort("failed"));
   await page.goto("./#experiment-mismatch");
-  await page.getByRole("button", { name: "Fit mismatched models" }).click();
-  await expect(page.getByText(/Identification failed.*Pyodide initialization failed/)).toBeVisible();
+  await page.getByRole("button", { name: "Run Live Demonstration" }).click();
+  await expect(page.getByText(/Live demonstration failed.*Pyodide initialization failed/)).toBeVisible();
   await page.unroute(runtime);
-  await page.getByRole("button", { name: "Fit mismatched models" }).click();
+  await page.getByRole("button", { name: "Run Live Demonstration" }).click();
   await expect(page.getByText(/Fit completed/)).toBeVisible({ timeout: 60_000 });
+});
+
+test("live mismatch adopts grid parameters and discards a pending result for old settings", async ({ page }) => {
+  await page.goto("./#experiment-mismatch");
+  const run = page.getByRole("button", { name: "Run Live Demonstration" });
+  const budget = page.getByRole("combobox", { name: "Training budget", exact: true });
+  const live = page.locator(".live-study");
+  await expect(budget).toHaveValue("100");
+  await expect(live.locator("details").first()).not.toHaveAttribute("open", "");
+  let releaseRuntime;
+  const waiting = new Promise((resolve) => { releaseRuntime = resolve; });
+  let markRequested;
+  const runtimeRequested = new Promise((resolve) => { markRequested = resolve; });
+  await page.route("**/pyodide.mjs", async (route) => {
+    markRequested();
+    await waiting;
+    await route.continue();
+  });
+  await run.click();
+  await runtimeRequested;
+  try {
+    await budget.selectOption("250");
+    await expect(page.getByRole("heading", { name: "Drag 2 · 250 transitions" })).toBeVisible();
+    await expect(run).toBeEnabled();
+    await expect(live.locator(".mismatch-frames")).toHaveCount(0);
+    await run.click();
+  } finally {
+    releaseRuntime();
+  }
+  await expect(live.getByRole("status")).toContainText(/Fit completed · 250 transitions fitted/, { timeout: 120_000 });
+  await expect(live.locator(".mismatch-frames .prediction-frame")).toHaveCount(5);
+  await live.getByRole("button", { name: "Play", exact: true }).click();
+  await expect.poll(async () => Number(await live.getByLabel("Mismatch forecast step").inputValue())).toBeGreaterThan(0);
+  await live.getByRole("button", { name: "Pause", exact: true }).click();
+  await live.getByRole("button", { name: "Restart", exact: true }).click();
+  await expect(live.getByLabel("Mismatch forecast step")).toHaveValue("0");
+  await live.getByText("Advanced live settings", { exact: true }).click();
+  await live.getByLabel("Freeze coefficients fitted at zero drag").check();
+  await expect(live.locator(".mismatch-frames")).toHaveCount(0);
+  await run.click();
+  await expect(live.getByText(/Training drag 0.00 · evaluation drag 2.00/)).toBeVisible();
 });

@@ -1,0 +1,39 @@
+{
+  "sources": {
+    "synthetic": "results/dmdc_reproduction/tables/paper_reproduction.txt",
+    "control": "results/physics_informed/tables/closed_loop_metrics.csv"
+  },
+  "synthetic": {
+    "closed_loop_A": [
+      [
+        0.5,
+        0
+      ],
+      [
+        0,
+        0.1
+      ]
+    ],
+    "known_B_A": [
+      [
+        1.5,
+        0
+      ],
+      [
+        0,
+        0.1
+      ]
+    ],
+    "joint_A_error": 1.397e-15,
+    "joint_B_error": 1.096e-15
+  },
+  "control": {
+    "trial_count": 10,
+    "mean_cost": {
+      "Original DMDc": 0.03649444057411791,
+      "Nonlinear features": 0.03653580132421677,
+      "Physics-informed": 0.03657864335633051,
+      "Physics-reference LQR": 0.03655553312860284
+    }
+  }
+}

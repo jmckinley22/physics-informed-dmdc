@@ -23,7 +23,7 @@ export const experiments = [
     finding:
       "The structured model remains highly accurate in the tested broad regime; linear DMDc and feature regression have much larger errors.",
     limitation:
-      "Results are specific to this simulator, excitation protocol, and clean measurements.",
+      "The structured fit clips torque to the simulator limit. The direct fits use the logged broad-motion torque requests.",
     figure: "pendulum_broad_trajectory_prediction.png",
     group: "prediction",
   },
