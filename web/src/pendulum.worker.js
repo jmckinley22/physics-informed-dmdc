@@ -42,7 +42,7 @@ function transition(x, u, drag = nonlinearDrag, processTorque = 0) {
   const angle = Number(x[0]), velocity = Number(x[1]);
   const torque = clip(Number(u) || 0, -MAX_TORQUE, MAX_TORQUE) + (Number(processTorque) || 0);
   // Gymnasium Pendulum-v1: semi-implicit Euler, then angle advances using
-  // the clipped next velocity. No quadratic drag is present in this plant.
+  // the clipped next velocity. The nominal plant has zero quadratic drag.
   const acceleration = -3 * GRAVITY / (2 * LENGTH) * Math.sin(angle + Math.PI)
     + 3 * torque / (MASS * LENGTH * LENGTH) - drag * velocity * Math.abs(velocity);
   const nextOmega = clip(velocity + acceleration * DT, -MAX_SPEED, MAX_SPEED);

@@ -421,7 +421,7 @@ export function useMujocoSimulation(environmentId = "InvertedPendulum-v5") {
     const info = await ensureInitialized();
     if (info) await request("set-state", { state: initialStateRef.current });
     const result = await request("step", {
-      mode, controller, gain: learnedGain.current?.[controller] ?? null,
+      mode, controller, gain: learnedGain.current?.[options.controller ?? controller] ?? null,
       sensor_noise: sensorNoise, action: actionValue, ...options,
     });
     const sampleTime = result.steps * timeStepRef.current;

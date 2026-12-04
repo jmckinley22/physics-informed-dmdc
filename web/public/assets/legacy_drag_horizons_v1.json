@@ -1,0 +1,194 @@
+[
+  {
+    "drag":0.0,
+    "protocol":"frozen_nominal",
+    "model":"Corrected physics",
+    "median_horizon":50.0
+  },
+  {
+    "drag":0.0,
+    "protocol":"frozen_nominal",
+    "model":"DMDc",
+    "median_horizon":30.0
+  },
+  {
+    "drag":0.0,
+    "protocol":"frozen_nominal",
+    "model":"Incomplete physics",
+    "median_horizon":50.0
+  },
+  {
+    "drag":0.0,
+    "protocol":"frozen_nominal",
+    "model":"Nonlinear features",
+    "median_horizon":39.5
+  },
+  {
+    "drag":0.0,
+    "protocol":"refit",
+    "model":"Corrected physics",
+    "median_horizon":50.0
+  },
+  {
+    "drag":0.0,
+    "protocol":"refit",
+    "model":"DMDc",
+    "median_horizon":30.0
+  },
+  {
+    "drag":0.0,
+    "protocol":"refit",
+    "model":"Incomplete physics",
+    "median_horizon":50.0
+  },
+  {
+    "drag":0.0,
+    "protocol":"refit",
+    "model":"Nonlinear features",
+    "median_horizon":39.5
+  },
+  {
+    "drag":0.1,
+    "protocol":"frozen_nominal",
+    "model":"Corrected physics",
+    "median_horizon":24.0
+  },
+  {
+    "drag":0.1,
+    "protocol":"frozen_nominal",
+    "model":"DMDc",
+    "median_horizon":23.0
+  },
+  {
+    "drag":0.1,
+    "protocol":"frozen_nominal",
+    "model":"Incomplete physics",
+    "median_horizon":24.0
+  },
+  {
+    "drag":0.1,
+    "protocol":"frozen_nominal",
+    "model":"Nonlinear features",
+    "median_horizon":24.0
+  },
+  {
+    "drag":0.1,
+    "protocol":"refit",
+    "model":"Corrected physics",
+    "median_horizon":50.0
+  },
+  {
+    "drag":0.1,
+    "protocol":"refit",
+    "model":"DMDc",
+    "median_horizon":26.0
+  },
+  {
+    "drag":0.1,
+    "protocol":"refit",
+    "model":"Incomplete physics",
+    "median_horizon":27.0
+  },
+  {
+    "drag":0.1,
+    "protocol":"refit",
+    "model":"Nonlinear features",
+    "median_horizon":40.0
+  },
+  {
+    "drag":0.5,
+    "protocol":"frozen_nominal",
+    "model":"Corrected physics",
+    "median_horizon":15.5
+  },
+  {
+    "drag":0.5,
+    "protocol":"frozen_nominal",
+    "model":"DMDc",
+    "median_horizon":15.0
+  },
+  {
+    "drag":0.5,
+    "protocol":"frozen_nominal",
+    "model":"Incomplete physics",
+    "median_horizon":15.5
+  },
+  {
+    "drag":0.5,
+    "protocol":"frozen_nominal",
+    "model":"Nonlinear features",
+    "median_horizon":15.0
+  },
+  {
+    "drag":0.5,
+    "protocol":"refit",
+    "model":"Corrected physics",
+    "median_horizon":50.0
+  },
+  {
+    "drag":0.5,
+    "protocol":"refit",
+    "model":"DMDc",
+    "median_horizon":18.0
+  },
+  {
+    "drag":0.5,
+    "protocol":"refit",
+    "model":"Incomplete physics",
+    "median_horizon":19.0
+  },
+  {
+    "drag":0.5,
+    "protocol":"refit",
+    "model":"Nonlinear features",
+    "median_horizon":40.5
+  },
+  {
+    "drag":2.0,
+    "protocol":"frozen_nominal",
+    "model":"Corrected physics",
+    "median_horizon":9.0
+  },
+  {
+    "drag":2.0,
+    "protocol":"frozen_nominal",
+    "model":"DMDc",
+    "median_horizon":9.0
+  },
+  {
+    "drag":2.0,
+    "protocol":"frozen_nominal",
+    "model":"Incomplete physics",
+    "median_horizon":9.0
+  },
+  {
+    "drag":2.0,
+    "protocol":"frozen_nominal",
+    "model":"Nonlinear features",
+    "median_horizon":9.0
+  },
+  {
+    "drag":2.0,
+    "protocol":"refit",
+    "model":"Corrected physics",
+    "median_horizon":50.0
+  },
+  {
+    "drag":2.0,
+    "protocol":"refit",
+    "model":"DMDc",
+    "median_horizon":12.0
+  },
+  {
+    "drag":2.0,
+    "protocol":"refit",
+    "model":"Incomplete physics",
+    "median_horizon":12.0
+  },
+  {
+    "drag":2.0,
+    "protocol":"refit",
+    "model":"Nonlinear features",
+    "median_horizon":42.0
+  }
+]

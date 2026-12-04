@@ -9,6 +9,12 @@ function ensureWorker() {
     const task = pending.get(data.id);
     if (!task) return;
     pending.delete(data.id);
+    if (data.runtimeUnavailable) {
+      worker?.terminate();
+      worker = null;
+      for (const task of pending.values()) task.reject(Error(data.error));
+      pending.clear();
+    }
     data.ok ? task.resolve(data.result) : task.reject(Error(data.error));
   };
   worker.onerror = (event) => {

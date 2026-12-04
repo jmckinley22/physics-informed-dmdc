@@ -92,7 +92,7 @@ export function ComparisonPlot({ actual = [], predicted = [], label = "state" })
   </svg>;
 }
 
-const MODEL_COLORS = { "Ground truth":"#202a30", DMD: "#1764ab", DMDc: "#1764ab", "Original DMDc":"#1764ab", "DMDc-derived LQR":"#1764ab", "Ordinary DMD":"#6554a0", "Known-B DMDc": "#6554a0", "Joint fixed feedback": "#b35c1e", "Joint excited DMDc": "#22814b", "Nonlinear features": "#d35d12", "Nonlinear regression":"#d35d12", "Nonlinear-regression LQR":"#d35d12", "Physics-structured":"#22814b", "Physics-structured regression":"#22814b", "Physics-structured LQR":"#22814b", "Reference":"#59666d", "Reference LQR":"#59666d", "No controller":"#a86616" };
+export const MODEL_COLORS = { "Ground truth":"#202a30", DMD: "#1764ab", DMDc: "#1764ab", "Original DMDc":"#1764ab", "DMDc-derived LQR":"#1764ab", "Ordinary DMD":"#6554a0", "Known-B DMDc": "#6554a0", "Joint fixed feedback": "#b35c1e", "Joint excited DMDc": "#22814b", "Expanded nonlinear":"#d35d12", "Incomplete physics":"#b33b48", "Corrected physics":"#22814b", "Five-step refined LQR":"#6554a0", "Nonlinear features": "#d35d12", "Nonlinear regression":"#d35d12", "Nonlinear-regression LQR":"#d35d12", "Physics-structured":"#22814b", "Physics-structured regression":"#22814b", "Physics-structured LQR":"#22814b", "Reference":"#59666d", "Reference LQR":"#59666d", "No controller":"#a86616" };
 export function MultiSeriesTrajectoryPlot({ series = [], xLabel = "Step", yLabel = "State" }) {
   const rows = series.flatMap((item) => (item.values || []).map((value, i) => ({
     name: item.name, color: item.color || MODEL_COLORS[item.name] || "#357462",

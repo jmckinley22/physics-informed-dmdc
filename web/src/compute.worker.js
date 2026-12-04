@@ -368,6 +368,9 @@ def five_step_refinement(data):
 def structural_mismatch_workflow(data):
  train={k:np.asarray(data['train'][k],float) for k in ('X','Xn','U')};test={k:np.asarray(data['test'][k],float) for k in ('X','Xn','U')}
  X,Xn,U=(train[k] for k in ('X','Xn','U'));dt=float(data.get('dt',.05))
+ valid=(np.abs(X[1])<8-1e-6)&(np.abs(Xn[1])<8-1e-6)
+ X,Xn,U=X[:,valid],Xn[:,valid],U[:,valid]
+ if X.shape[1]<18:raise ValueError('Use more unsaturated training transitions to fit the expanded features.')
  models={'DMDc':OriginalDMDcModel().fit(X,Xn,U),'Expanded nonlinear':ExpandedNonlinearModel().fit(X,Xn,U),'Incomplete physics':StructuredDragModel(dt=dt).fit(X,Xn,U),'Corrected physics':StructuredDragModel(include_drag=True,dt=dt).fit(X,Xn,U)}
  horizon=min(int(data.get('forecast_horizon',50)),test['Xn'].shape[1]);actions=test['U'][:,:horizon].T;truth=np.column_stack((test['X'][:,0],test['Xn'][:,:horizon])).T
  scales=np.maximum(np.sqrt(np.mean(X**2,axis=1)),1e-6);paths={};packed={};metrics={}
@@ -377,6 +380,8 @@ def structural_mismatch_workflow(data):
    x=predict_batch(model,x.reshape(1,-1),u.reshape(1,-1))[0];path.append(np.asarray(x,float).tolist())
   path=np.asarray(path,float);paths[name]=path.tolist()
   diff=path[1:]-truth[1:];diff[:,0]=wrap_angle(diff[:,0]);metrics[name]={'rollout_rmse':float(np.sqrt(np.mean(diff**2))),'normalized_rollout_rmse':float(np.sqrt(np.mean((diff/scales)**2)))}
+  violations=np.flatnonzero(~np.isfinite(diff[:,0]) | (np.abs(diff[:,0])>.05))
+  metrics[name]['first_violation']=int(violations[0]+1) if len(violations) else None
   fit_error=np.asarray(Xn.T-predict_batch(model,X.T,U.T),float);fit_error[:,0]=wrap_angle(fit_error[:,0]);fit_rmse=float(np.sqrt(np.mean(fit_error**2)))
   if isinstance(model,OriginalDMDcModel):info={'A':model.A.tolist(),'B':model.B.tolist(),'condition_number':float(model.condition_number),'training_rmse':float(model.result.reconstruction_rmse),'fit_seconds':float(model.fit_seconds),'parameters':int(model.n_parameters)}
   else:info={'coefficients':np.asarray(model.coefficients).tolist(),'condition_number':float(model.condition_number),'training_rmse':fit_rmse,'fit_seconds':float(getattr(model,'fit_seconds',0.)),'parameters':int(model.n_parameters)}
@@ -384,7 +389,7 @@ def structural_mismatch_workflow(data):
    A,B=local_linearization(model);info.update({'A_equilibrium':A.tolist(),'B_equilibrium':B.tolist(),'eigenvalues':_complex_list(np.linalg.eigvals(A))})
   except Exception:pass
   packed[name]=info
- return {'models':packed,'trajectories':paths,'truth':truth.tolist(),'metrics':metrics,'actions':actions.tolist(),'forecast_horizon':horizon,'training_drag':float(data.get('training_drag',data.get('drag',0.))),'evaluation_drag':float(data.get('drag',0.)),'reliability':'not estimated: a single held-out trajectory cannot establish population coverage'}
+ return {'fit_transitions':int(valid.sum()),'models':packed,'trajectories':paths,'truth':truth.tolist(),'metrics':metrics,'actions':actions.tolist(),'forecast_horizon':horizon,'training_drag':float(data.get('training_drag',data.get('drag',0.))),'evaluation_drag':float(data.get('drag',0.)),'reliability':'not estimated: a single held-out trajectory cannot establish population coverage'}
 `;
 
 async function getPyodide() {
@@ -425,7 +430,10 @@ _nodes=[n for n in _tree.body if (isinstance(n,ast.ClassDef) and n.name in ('Str
 exec(compile(ast.Module(body=_nodes,type_ignores=[]),'structural_mismatch.py','exec'),globals())
 `);
     return p;
-  })();
+  })().catch(error => {
+    pyodidePromise = null;
+    throw error;
+  });
   return pyodidePromise;
 }
 function legacyCodeFor(op){const snippets={dmdc:`_out=fit_dmdc_browser(_d['X'],_d['Xn'],_d['U'],_d.get('p'),_d.get('r'),_d.get('affine',False))`,dmdc_evaluate:`_out=dmdc_evaluate(_d['model'],_d['X'],_d['Xn'],_d['U'])`,dmdc_rollout:`_out=dmdc_rollout(_d['model'],_d['state'],_d['actions'])`,dmdc_workflow:`_out=dmdc_workflow(_d)`,original_2d:`_out=original_2d_demo(_d.get('snapshots',8),_d.get('feedback_gain',1.),_d.get('excitation',.35),_d.get('seed',0),_d.get('initial_state',(4.,7.)))`,lqr:`_out=lqr(_d['A'],_d['B'],_d['Q'],_d['R'])`,pendulum:`_out={'state':pendulum_step(*_d['state'],_d['u'],_d['drag'],_d.get('dt',.05))}`,rollout:`_out={'trajectory':drag_pendulum_rollout(_d['state'],_d['actions'],_d['drag'],_d.get('dt',.05))}`,pendulum_fit:`_m=PhysicsInformedPendulum(dt=_d.get('dt',.05)).fit(_d['X'],_d['Xn'],_d['U'])
@@ -439,4 +447,8 @@ function codeFor(op){
  return workflows[op]??legacyCodeFor(op);
 }
 let requestQueue=Promise.resolve();self.onmessage=({data})=>{requestQueue=requestQueue.then(()=>handle(data)).catch(()=>{});};
-async function handle(data){try{const p=await getPyodide();if(data.op==='five_step_refinement')await p.loadPackage(['pandas']);p.globals.set('_payload',JSON.stringify(data.input??{}));const code="import json\n_d=json.loads(_payload)\n"+codeFor(data.op)+"\njson.dumps(_out)";const result=await p.runPythonAsync(code);const safeJson=result.replace(/-Infinity|Infinity|NaN/g,value=>'"__PY_NONFINITE__'+value+'"');const parsed=JSON.parse(safeJson,(_key,value)=>typeof value==='string'&&value.startsWith('__PY_NONFINITE__')?({Infinity:Infinity,'-Infinity':-Infinity,NaN:NaN}[value.slice(16)]):value);self.postMessage({id:data.id,ok:true,result:parsed});}catch(e){self.postMessage({id:data.id,ok:false,error:String(e)})}}
+async function handle(data){try{const p=await getPyodide().catch(error => {
+  const failure = Error(`Pyodide initialization failed: ${error.message}`);
+  failure.runtimeUnavailable = true;
+  throw failure;
+});if(data.op==='five_step_refinement')await p.loadPackage(['pandas']);p.globals.set('_payload',JSON.stringify(data.input??{}));const code="import json\n_d=json.loads(_payload)\n"+codeFor(data.op)+"\njson.dumps(_out)";const result=await p.runPythonAsync(code);const safeJson=result.replace(/-Infinity|Infinity|NaN/g,value=>'"__PY_NONFINITE__'+value+'"');const parsed=JSON.parse(safeJson,(_key,value)=>typeof value==='string'&&value.startsWith('__PY_NONFINITE__')?({Infinity:Infinity,'-Infinity':-Infinity,NaN:NaN}[value.slice(16)]):value);self.postMessage({id:data.id,ok:true,result:parsed});}catch(e){self.postMessage({id:data.id,ok:false,error:String(e),runtimeUnavailable:Boolean(e.runtimeUnavailable)})}}

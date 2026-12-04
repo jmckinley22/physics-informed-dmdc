@@ -65,10 +65,13 @@ test("Pages bundle only contains the curated live-demo and published-viewer asse
   const names = (
     await readdir(new URL("../public/assets/", import.meta.url))
   ).sort();
-  assert.equal(names.length, 16);
+  assert.equal(names.length, 20);
   assert.ok(names.includes("dmdc_final_paper.pdf"));
   assert.ok(names.includes("final_reproduction.ipynb"));
   assert.ok(names.includes("mismatch_prediction.png"));
+  assert.ok(names.includes("research_reproduction.ipynb"));
+  assert.ok(names.includes("model_suitability.png"));
+  assert.ok(names.includes("drag_factorial_v1.json"));
   assert.ok(
     !names.some(
       (name) =>

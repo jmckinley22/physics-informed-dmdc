@@ -1,6 +1,10 @@
-# Physics-Informed DMDc research site
+# Interactive research site
 
-This Vite and React site presents the paper *Physics-Informed DMDc for Robotic Systems*, published experiment figures, and an interactive research laboratory. Authors: Jackson McKinley and Grant Lawley, Johns Hopkins University. GitHub Pages is the deployment target; the site needs no backend, database, authentication, custom domain, or paid hosting.
+Learning Motion compares open-loop model forecasts. Breaking the Assumptions fits four models to light browser collections under selected drag. Controlling Motion advances separate plant copies at a common simulation step, applying the same pulse to each. Supporting experiments preserve the DMD/DMDc verification, stability diagnostics, noise and sample-size experiments, physical disturbances and five-step fitting. Existing experiment anchors select their corresponding workflows.
+
+Model coefficients and forecasts are computed in Pyodide from browser-generated snapshots, with physics in the rotational Pendulum worker or MuJoCo WASM. Published aggregates come from offline runs. The mismatch demo shows the first tolerance violation in one forecast. The study horizon in the published data summarizes independent test trajectories.
+
+From this directory, use `npm run dev` for the local site, `npm test` for Node and Playwright checks, and `npm run build` for the static package. Live browser fitting requires the pinned Pyodide CDN. GitHub Pages uses the existing workflow and repository-relative Vite base.
 
 ## What runs in the browser
 
