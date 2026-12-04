@@ -72,7 +72,7 @@ def run(results,output):
         save(fig,name,axs[0],2)
 
     f=noise[noise.experiment=='controller_sensor_noise']
-    for metric,name,ylabel in [('success','physics_controller_noise_success.png','Horizon completion'),('mean_state_cost','physics_controller_noise_cost.png','Mean state cost')]:
+    for metric,name,ylabel in [('success','physics_controller_noise_success.png','Horizon completion'),('mean_state_cost','physics_controller_noise_cost.png','Mean quadratic cost')]:
         fig,axs=plt.subplots(1,2,figsize=(6.5,3.35))
         for ax,(env,g) in zip(axs,f.groupby('environment')):
             for controller,gg in g.groupby('controller'):
@@ -125,7 +125,7 @@ def run(results,output):
     for env in ['Pendulum-v1','InvertedPendulum-v5']:
         g=cleanctl[(cleanctl.environment==env)&(cleanctl.available==True)]
         fig,axs=plt.subplots(1,2,figsize=(6.5,3.4))
-        for ax,metric,title in zip(axs,['mean_state_cost','control_effort'],['Mean state cost','Mean squared action']):
+        for ax,metric,title in zip(axs,['mean_state_cost','control_effort'],['Mean quadratic cost','Mean squared action']):
             s=g.groupby('controller')[metric].agg(['mean','std']);order=[n for n in ['Original DMDc','Nonlinear features','Physics-informed','Physics-reference LQR','Zero','Random'] if n in s.index];s=s.reindex(order)
             ax.bar(range(len(s)),s['mean'],yerr=s['std'],capsize=2,color=[COLORS[NAMES[n]] for n in order])
             ax.set_xticks(range(len(s)),['DMDc','Nonlinear','Structured','Reference','Zero','Random'][:len(s)],rotation=45,ha='right');ax.set_title(title);style(ax)

@@ -1,4 +1,5 @@
 \documentclass[11pt]{article}
+\PassOptionsToPackage{nopatch=footnote}{microtype}
 \usepackage{coursework,newtxtext,newtxmath,setspace,graphicx,booktabs,array,placeins,url}
 \usepackage[font=small,labelfont=bf]{caption}
 \hypersetup{hypertexnames=false,pdftitle={When Physics Helps and Hurts Data-Driven System Identification},pdfauthor={Jackson McKinley and Grant Lawley}}
@@ -9,9 +10,10 @@
 \setstretch{1.15}
 \newcommand{\RMSE}{\operatorname{RMSE}}
 \newcommand{\wrap}{\operatorname{wrap}}
+\newcommand{\doi}[1]{\href{https://doi.org/#1}{\nolinkurl{doi:#1}}}
 \title{When Physics Helps and Hurts Data-Driven System Identification}
 \author{Jackson McKinley \and Grant Lawley}
-\date{Mathematical Methods for Engineers}
+\date{Mathematical Methods for Engineers\\Johns Hopkins University}
 \setcounter{topnumber}{2}
 \renewcommand{\topfraction}{0.9}
 \renewcommand{\bottomfraction}{0.8}
@@ -19,33 +21,33 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-When does known mechanical structure improve data-driven system identification? We compare DMDc, direct nonlinear regression and physics-structured regression on two simulated systems. Structure improves broad Pendulum-v1 forecasts and one-step InvertedPendulum-v5 predictions. Direct nonlinear regression yields the best 50-step InvertedPendulum-v5 predictions. We cross five training budgets with five quadratic drag levels using ten independent collections per cell. At zero drag, structured regression leads by 10.5 to 20.7 reliable steps on average. When the structured model omits quadratic drag, expanded nonlinear regression leads by 3.3 to 29.7 steps across tested conditions. At the largest drag, increasing the budget from 100 to 2,500 transitions increases the median nonlinear horizon from 31 to 42 steps, while the incomplete model changes from 11 to 12. Both matched-feature models reach the 50-step cap with and without a learned angle correction. The tested local LQRs yield similar regulation despite substantial forecast differences.
+We compare dynamic mode decomposition with control (DMDc), direct nonlinear regression, and physics-structured regression on two simulated mechanical systems. Accurate structure improves broad-motion forecasts on Pendulum-v1. On InvertedPendulum-v5, structure lowers pooled one-step error, while direct nonlinear regression yields lower 50-step error. A controlled Pendulum study crosses five training budgets with five quadratic drag levels, with ten independent training collections per condition. At zero drag, the structured model leads expanded nonlinear regression by 10.5 to 20.7 reliable forecast steps on average across budgets. At positive drag, expanded nonlinear regression leads the structured model that omits drag by 3.3 to 29.7 steps across the tested conditions. At the largest drag, increasing the budget from 100 to 2,500 transitions increases the median nonlinear horizon from 31 to 42 steps, while the incomplete model changes from 11 to 12. A matched-feature comparison reaches the 50-step evaluation ceiling with and without a learned angle correction. The tested local linear-quadratic regulators have similar costs despite substantial differences in forecast accuracy.
 \end{abstract}
 
 \section{Introduction}
-DMDc offers a practical starting point for learning a control model: recorded states and applied inputs are enough to estimate matrices describing the next state \cite{proctor}. The resulting model is easy to inspect, linearize, and use in a linear-quadratic regulator (LQR). Its simplicity also creates a limitation. A single linear map cannot, in general, describe nonlinear mechanical motion over a wide range of states.
+Dynamic mode decomposition with control (DMDc) estimates a linear state-transition map from paired state and input measurements \cite{proctor}. Its fitted matrices describe separate state and input contributions and can be used to synthesize a local feedback controller. A single linear map generally has limited accuracy across the state range of a nonlinear mechanical system. A physics-structured regression restricts the estimated map by learning an acceleration law and imposing a kinematic update. The restriction can reduce estimation error when it represents the plant and leave systematic error when the plant falls outside the fitted class.
 
-We investigate whether a small amount of known physics can help. Instead of estimating every next-state coordinate independently, a model can estimate acceleration and use known relationships between position and velocity to advance the state. This reduces the number of fitted coefficients, but also commits the model to a particular update rule. If that rule is inaccurate, the constraint may introduce systematic error.
+We examine this trade-off using the Gymnasium environments Pendulum-v1 and InvertedPendulum-v5 \cite{gympendulum,gymcartpole}. We call the latter CartPole throughout and use its MuJoCo implementation \cite{mujoco}. In nominal Pendulum, a sinusoidal acceleration law and semi-implicit angular update match the simulator. CartPole has coupled cart and pole dynamics and multiple internal physics steps per control update. The structured CartPole estimator uses an approximate discrete update.
 
-We use Pendulum-v1 and InvertedPendulum-v5, referred to here as CartPole. Pendulum provides a useful case where a sine gravity term and a simple angular update are closely aligned with the simulator. CartPole adds coupled cart and pole motion and a simulator that integrates over several internal substeps. The pair therefore lets us examine both a favorable physical prior and an approximation to more complicated dynamics, while keeping the state dimensions small enough to inspect the fitted models directly.
-
-The main comparison has three model classes. Original DMDc supplies the linear baseline. Direct nonlinear-feature regression adds trigonometric terms but predicts next state without enforcing mechanics. Physics-structured regression fits acceleration laws and fixes the kinematic updates. The nonlinear baseline is necessary because an improvement over linear DMDc could come from the sine feature alone. It is an intermediate comparison, although the different feature libraries and parameter counts mean this is not a complete factorial ablation. We then refine the structured model using five-step trajectory error to test whether a different fitting objective reduces accumulated prediction error.
-
-We ask \emph{under what conditions does imposing known physical structure improve data-driven identification of mechanical systems, and when does that structure become a liability?} We test five hypotheses.
+We ask when known mechanical structure improves identification and when model mismatch makes the restriction a liability. We compare DMDc, direct nonlinear-feature regression, and structured acceleration regression. A quadratic-drag experiment varies mismatch and training budget, compares fitted and frozen nominal coefficients, and includes a matched-feature kinematic ablation. Separate trials assess the learned models as inputs to controller design. The existing studies address five hypotheses.
 \begin{enumerate}
 \item Accurate physical structure can reduce parameter count and improve data efficiency.
 \item Refitting a model with a missing physical term can leave persistent forecast bias.
-\item Training budget, measurement quality and mismatch can change model rankings. We cross budget with mismatch and analyze measurement noise separately.
+\item Training budget, measurement quality, and mismatch can change model rankings. We cross budget with mismatch and analyze measurement noise separately.
 \item Models with different forecasts can produce similar local regulation.
 \item Five-step fitting can reduce accumulated error without ensuring stability or recovering missing terms.
 \end{enumerate}
 
 \section{Related work and contribution}
-Schmid and Tu et al. develop snapshot-based DMD and its interpretation as a fitted linear map \cite{schmid,tu}. We reproduce the small linear verification of Proctor, Brunton and Kutz \cite{proctor}. Baddoo et al. impose physical linear-operator structures through Procrustes problems \cite{baddoo}. Here structure enters through the acceleration library and discrete state update. SINDYc identifies sparse equations in controlled libraries \cite{sindy}. Kaiser et al. compare nonlinear identification with DMDc under sparse and noisy data and show cases where forecasting is more sensitive than MPC to model choice \cite{kaiser}. Our regressions fit fixed libraries, and the control tests concern local LQR. Lutter et al. compare learned Lagrangian inverse dynamics with analytic and unstructured models in robot tracking \cite{lutter}.
+Schmid introduced snapshot-based dynamic mode decomposition (DMD) for numerical and experimental flow data \cite{schmid}. Tu et al.\ formulated DMD through a fitted linear operator and characterized linear consistency for rank-deficient data \cite{tu}. Proctor et al.\ augmented the snapshots with input measurements and demonstrated how feedback without independent input excitation can obstruct separate identification of the state and input matrices \cite[Sec.~4.1]{proctor}. We reproduce that small linear example and use DMDc as the controlled linear baseline.
 
-Yuan Yin et al. show that an unforced pendulum missing linear damping can forecast worse than a purely learned model and that a learned residual can recover the dynamics \cite{aphynity}. Yang et al. study hybrid recovery of missing dynamics in an irregularly sampled damped pendulum \cite{yang}. Ebers et al. compare state and vector-field discrepancy corrections \cite{ebers}. Yuhui Yin et al. study DMD forecasting with imperfect data and physical equations \cite{pcdmd}. Somalwar et al. analyze single- and multi-step predictors under misspecification and for control \cite{somalwar}. Threshold-based forecast horizons have precedent outside identification \cite{petchey}.
+Baddoo et al.\ incorporated properties such as conservation and shift invariance by restricting the admissible linear operators \cite{baddoo}. Our acceleration and kinematic constraints act on a nonlinear discrete state transition. SINDYc selects sparse dynamics from candidate state and control libraries \cite{sindy}. Our regressions use fixed libraries. Kaiser et al.\ compared SINDYc with DMDc and neural models in data-limited predictive control and documented examples in which long-horizon forecasts were more sensitive to the learned model than the control objective \cite{kaiser}. Lutter et al.\ used Lagrangian structure to learn inverse dynamics for robotic tracking \cite{lutter}. We examine local, saturated linear-quadratic regulation using learned state transitions.
 
-Our contribution is a paired comparison crossing sample count with omitted quadratic drag, evaluating refit and frozen nominal coefficients, testing nested kinematic models on matched features, and measuring held-out prediction and regulation. The general omitted-physics reversal and the divergence of forecast and control rankings already have precedent.
+Incomplete physical descriptions have also been studied directly. APHYNITY adds a learned residual to a physical vector field. Its unforced pendulum experiment shows that a physical fit missing linear damping can forecast worse than a purely data-driven fit \cite{aphynity}. Yang et al.\ test a hybrid model that learns missing dynamics in an irregularly sampled damped pendulum \cite{yang}. Ebers et al.\ distinguish corrections in the observed state from corrections to the dynamics \cite{ebers}. The PCDMD method of Yuhui Yin et al.\ corrects DMD predictions using residuals of supplied governing equations \cite{pcdmd}. Our controlled omission of quadratic drag tests the incomplete law's ability to recover by refitting its existing coefficients. The corrected physical law serves as a diagnostic.
+
+Somalwar et al.\ analyze the relationship between single-step and multistep fitting, forecast accuracy, and control under model misspecification \cite{somalwar}. Our five-step fit minimizes trajectory loss over repeated application of a single transition map. Petchey et al.\ provide a precedent for defining a useful forecast horizon by a chosen performance threshold \cite{petchey}. Our horizon requires empirical angular-error coverage over an entire prefix.
+
+Our contribution is a paired benchmark crossing known quadratic drag with training budget, evaluating refit and frozen nominal coefficients, comparing nested kinematic models on matched features, and distinguishing prediction outcomes from local regulation.
 
 \section{Models and mathematical formulation}
 \subsection{Original DMDc}
@@ -66,7 +68,7 @@ The singular value decomposition separates directions of the snapshot data accor
 \end{equation}
 Equation~\eqref{eq:svd} applies the pseudoinverse in the directions supported by the data \cite{proctor}. Small singular values identify directions in which coefficient estimates can be sensitive to perturbations. Our environment fits retain all numerically nonzero singular values of the augmented matrix in \eqref{eq:snapshots}; we do not tune a reduced rank on the test data.
 
-The original numerical example also illustrates an identifiability issue. With $A=\operatorname{diag}(1.5,0.1)$, $B=[1,0]^T$, and $u=-x_1$, ordinary DMD recovers closed-loop eigenvalues $0.5$ and $0.1$. Since this input is a fixed function of state, the augmented data cannot separately identify arbitrary unknown $A$ and $B$. Supplying the known $B$ recovers the open-loop $A$. A separate synthetic run with independent input excitation recovers both matrices to floating-point accuracy. This check distinguishes implementation correctness from the amount of information available in feedback data.
+The numerical example of Proctor et al.\ illustrates an identifiability issue \cite[Sec.~4.1]{proctor}. With $A=\operatorname{diag}(1.5,0.1)$, $B=[1,0]^T$, and $u=-x_1$, ordinary DMD recovers closed-loop eigenvalues $0.5$ and $0.1$. Since this input is a fixed function of state, the augmented data cannot separately identify arbitrary unknown $A$ and $B$. Supplying the known $B$ recovers the open-loop $A$. A separate synthetic run with independent input excitation recovers both matrices to floating-point accuracy for this exact linear plant. This check distinguishes implementation correctness from the amount of information available in feedback data.
 
 \subsection{Structured Pendulum model}
 Pendulum supplies observations $[\cos\theta,\sin\theta,\omega]$. We recover $\theta$ with $\operatorname{atan2}$ and use the physical state $x=[\theta,\omega]^T$ for scoring. A sine term is a natural gravity feature for angular motion: unlike a term proportional to $\theta$, it remains periodic over broad rotations. We fit
@@ -78,7 +80,7 @@ Here the sine coefficient represents the angular restoring or destabilizing effe
 
 Equation~\eqref{eq:pfit} estimates acceleration rather than an unrestricted next-state map. We then impose the update
 \begin{align}
- \widehat\omega_{k+1}&=\operatorname{clip}\!\left(\omega_k+Delta t(a\sin\theta_k+b u_k+c\omega_k),-8,8\right),\label{eq:pvelocity}\\
+ \widehat\omega_{k+1}&=\operatorname{clip}\!\left(\omega_k+\Delta t(a\sin\theta_k+b u_k+c\omega_k),-8,8\right),\label{eq:pvelocity}\\
  \widehat\theta_{k+1}&=\wrap(\theta_k+\Delta t\widehat\omega_{k+1}).\label{eq:pangle}
 \end{align}
 Using the new velocity in \eqref{eq:pvelocity}--\eqref{eq:pangle} follows Pendulum's semi-implicit update \cite{gympendulum}. We use the known step duration $\Delta t=0.05$ s and clip torque to $[-2,2]$ N m. Transitions touching the velocity limit are excluded from the acceleration regression because clipping would change the relation in \eqref{eq:pfit}. This model deliberately assumes much of the simulator's update structure, so near-exact results on this environment are a favorable-case demonstration rather than evidence for arbitrary pendulum systems.
@@ -88,7 +90,7 @@ For CartPole, $x=[p,\theta,v,\omega]^T$ contains cart position, pole angle, cart
 \begin{equation}
  \phi(x,u)=[\sin\theta,\ v,\ \omega,\ \omega^2\sin\theta,\ u]^T.\label{eq:features}
 \end{equation}
-The sine feature allows angle-dependent acceleration. The two velocity terms permit linear dissipative or coupled effects. The product $\omega^2\sin\theta$ allows one nonlinear dependence on rotation speed and angle, and $u$ captures the applied force. These are candidate terms for a compact approximation; the library is not claimed to be a derivation of the full CartPole equations. We exclude cart position because shifting the cart's position should not change the local acceleration law.
+The sine feature allows angle-dependent acceleration. The two velocity terms permit linear dissipative or coupled effects. The product $\omega^2\sin\theta$ allows one nonlinear dependence on rotation speed and angle, and $u$ is the bounded MuJoCo actuator command. These features define a compact approximation to the simulated transition. We omit cart position to impose translation invariance in the acceleration law.
 
 The two acceleration estimates satisfy
 \begin{equation}
@@ -118,7 +120,7 @@ For an episode-contained window $i$, initialize the model at its observed state 
  J(\beta)=\sum_{i=1}^{M}\sum_{h=1}^{5}
  \left\|D^{-1}\bigl(x^{\mathrm{obs}}_{i,h}-\widehat x_{i,h}(\beta)\bigr)\right\|_2^2.\label{eq:multistep}
 \end{equation}
-The diagonal matrix $D$ scales coordinates by their training-state RMS, floored at $10^{-3}$; Pendulum angle residuals are wrapped. This prevents a coordinate's units or scale from dominating the objective. SciPy nonlinear least squares refines the initial coefficients; implementation settings are collected in Appendix~\ref{app:settings}.
+The diagonal matrix $D$ scales coordinates by their training-state RMS, floored at $10^{-3}$; Pendulum angle residuals are wrapped. This prevents a coordinate's units or scale from dominating the objective. SciPy 1.15.3 refines the initial coefficients using trust-region reflective least squares \cite{scipyopt}. Appendix~\ref{app:settings} records the solver settings.
 
 Equation~\eqref{eq:multistep} avoids an explicit acceleration target, but it still uses noisy observed initial states and targets. It neither estimates latent states nor filters process disturbances. A successful optimizer termination also says nothing by itself about stability beyond the five-step fitting horizon. We evaluate that separately.
 
@@ -143,12 +145,12 @@ One-step prediction starts from each true held-out state. A forecast instead sta
 
 For the clean CartPole test, all 40 observed episodes and model forecasts reach 50 steps. We additionally count forecasts that cross $|\widehat\theta|>0.2$ rad within those steps. This is the simulator's angle termination threshold \cite{gymcartpole}, distinct from the much larger numerical-divergence cutoff. It measures whether a forecast remains within the task's angle region, not whether it is a valid model of every physical CartPole state.
 
-The clean comparison fits one model per class to a pooled training collection. Its paired bootstrap intervals first compute each held-out episode's RMSE, then resample episode-level model differences. These mean episode errors need not equal the pooled metric in \eqref{eq:rmse}. They quantify variation among episodes for a fixed fit; they are not confidence intervals from independently collected and retrained studies.
+The clean comparison fits one model per class to a pooled training collection. Its paired percentile bootstrap resamples matched held-out episodes through their episode-level model differences \cite{efron}. These mean episode errors need not equal the pooled metric in \eqref{eq:rmse}. They quantify variation among episodes for a fixed fit; they are not confidence intervals from independently collected and retrained studies.
 
 \subsection{Feedback control}
-Each learned transition is linearized at equilibrium. DMDc already supplies $A,B$; the nonlinear models use central finite differences. We design an LQR with standard discrete-time Riccati methods \cite{lqr}, minimizing $\sum_k(x_k^TQx_k+u_k^TRu_k)$. We use $Q=\operatorname{diag}(100,10)$ for Pendulum, $Q=\operatorname{diag}(1,100,1,10)$ for CartPole, and $R=0.1$. Controllability, Riccati solvability, and closed-loop stability are checked before evaluation, and actions are clipped to environment limits.
+Each controller is designed at the nominal upright state and zero input. DMDc directly supplies the state and input matrices. For nonlinear estimators, central finite differences approximate the two Jacobians. We use infinite-horizon discrete-time linear-quadratic regulation (LQR) for the linearized system \cite{lqr}. The gain is $K=(R+B^TPB)^{-1}B^TPA$, where $P$ is the stabilizing solution of the discrete algebraic Riccati equation. We use $Q=\operatorname{diag}(100,10)$ for Pendulum, $Q=\operatorname{diag}(1,100,1,10)$ for CartPole, and $R=[0.1]$ for both. Controller design checks controllability, Riccati solvability, and the eigenvalues of $A-BK$. The simulated policy clips the resulting action to the environment's bounds.
 
-Ten matched clean-control seeds compare the three learned controllers with reference LQR, zero action, and random action. Pendulum runs for 200 steps and CartPole for 250. We report mean quadratic state cost and mean squared action separately. The reference linearization is computed from the simulator transition map. Completion alone is uninformative for Pendulum because it has a time limit without failure termination; a controller can complete an episode while performing poorly.
+Ten matched clean-control seeds compare the three learned controllers with reference LQR, zero action, and random action. Pendulum trials run for up to 200 steps and CartPole trials for up to 250. We report mean per-step quadratic cost, $x_k^TQx_k+u_k^TRu_k$, and mean squared action separately. The saved clean-control field \texttt{mean\_state\_cost} contains both quadratic terms. The reference linearization is computed from the simulator's transition map. A Pendulum trial can reach its time limit while performing poorly, so we use the costs to assess regulation.
 
 \subsection{Measurement noise, data quantity, and physical disturbances}
 The measurement-noise, sample-size, and disturbance studies use the local training collections; broad Pendulum motion is evaluated in the clean model comparison. These experiments address different sources of error. Training-measurement noise corrupts recorded states while leaving the underlying simulated trajectories unchanged. Independent zero-mean Gaussian noise is scaled to each training coordinate's RMS at levels 0, 1, 2, 5, and 10\%. Adjacent transitions share the same noisy observation at a given episode and time. DMDc and structured least squares are refitted and evaluated on clean test data using ten paired noise draws. Separately, clean-trained controllers receive noisy state observations while the simulator remains free of process or actuator perturbations. These two experiments distinguish errors in model fitting from errors in feedback sensing.
@@ -223,11 +225,11 @@ In the feature order in \eqref{eq:features}, the fitted CartPole coefficients ar
 
 \begin{figure}[tbp]\centering
 \includegraphics[width=.93\textwidth]{cartpole_local_trajectory_prediction.png}
-\caption{A representative CartPole forecast. Models receive the recorded force sequence while advancing their own predicted states. The visible drift motivates reporting both endpoint error and crossing of the simulator's angle termination threshold.}\label{fig:predcart}
+\caption{A representative CartPole forecast. Models receive the recorded actuator commands while advancing their own predicted states. The visible drift motivates reporting both endpoint error and crossing of the simulator's angle termination threshold.}\label{fig:predcart}
 \end{figure}
 
 \subsection{What the fitted spectra tell us}
-The local Pendulum DMDc eigenvalues are 1.2130 and 0.8244, close to the structured model's 1.2133 and 0.8242. In broad motion, DMDc instead gives approximately $0.901\pm0.052i$. Figure~\ref{fig:spectra} shows that a fitted local spectrum can look plausible while a broad linear model represents a different average behavior. The structured Pendulum map retains the same equilibrium linearization in both regimes because its physical update form is fixed.
+The local Pendulum DMDc eigenvalues are 1.2130 and 0.8244, close to the structured model's 1.2133 and 0.8242. In broad motion, DMDc instead gives approximately $0.901\pm0.052i$. Figure~\ref{fig:spectra} shows that a fitted local spectrum can look plausible while a broad linear model represents a different average behavior. The two structured Pendulum fits yield nearly identical equilibrium linearizations because they recover nearly the same acceleration coefficients and use the same update.
 
 CartPole DMDc has eigenvalues approximately 1.2085, $0.9975\pm0.0152i$, and 0.7639. The structured model gives 1.0000, 1.2049, 0.9949, and 0.7661 (Figure~\ref{fig:spectra}). Its unit eigenvalue follows from the translation-invariant position update. The unstable modes help explain the growth of forecast error, developed in Section~\ref{sec:discussion}; they do not by themselves establish that a fitted LQR will be unstable.
 
@@ -265,10 +267,10 @@ An exploratory wider initialization produced angle branch crossings that confoun
 
 For a forecast driven by recorded held-out inputs, let $e_{i,j}$ be its wrapped angle error on episode $i$ at step $j$. We define
 \begin{equation}\label{eq:reliable}
-\widehat H_\epsilon=\max\left(\{0\}\cup\left\{h\leq50:
+\widehat H_\epsilon=\max\left(\{0\}\cup\left\{h\in\{1,\ldots,50\}:
 \frac1n\sum_{i=1}^n\mathbf1\!\left[\max_{1\leq j\leq h}|e_{i,j}|\leq0.05\right]\geq0.9\right\}\right).
 \end{equation}
-Equation~\eqref{eq:reliable} requires the entire prefix to remain within tolerance; it cannot count a later return to a small error as continuous reliability. A value of zero means even one step fails the coverage threshold, and 50 is censored at the evaluation ceiling. We also save horizons obtained from pointwise one-sided 95\% Wilson lower bounds. Those bounds are not simultaneous across horizons, and neither version is a safety or feedback-stability guarantee. Validation horizons are evaluated on independent test episodes; test-derived horizons are descriptive outcomes, never selection inputs.
+Equation~\eqref{eq:reliable} requires the entire prefix to remain within tolerance; it cannot count a later return to a small error as continuous reliability. A value of zero means even one step fails the coverage threshold. A value of 50 may conceal differences beyond the evaluation ceiling. We also save horizons obtained from pointwise one-sided 95\% Wilson score lower bounds \cite{wilson}. Those bounds are not simultaneous across horizons, and neither version is a safety or feedback-stability guarantee. Validation horizons are evaluated on independent test episodes; test-derived horizons are descriptive outcomes, never selection inputs.
 
 One-step errors are normalized using the corresponding fit's training-state RMS. Recursive rollout RMSE covers every episode and all 50 steps, clipping each normalized coordinate error at 1,000. Nonfinite predictions or state magnitude at least $10^6$ mark that trajectory failed for all remaining steps, with the same penalty and zero tolerance success. This prevents survivor-only averaging from rewarding divergence. The cap is a scoring convention rather than physical accuracy. No numerical prediction failures occur in this clean mismatch study.
 
@@ -312,17 +314,17 @@ The frozen incomplete model's median test horizon falls to 24, 15.5, and 9 steps
 \subsection{Independent sample-budget and mismatch study}
 We crossed 100, 250, 500, 1,000 and 2,500 transitions with $d\in\{0,0.1,0.5,1,2\}$ in clean simulations. Each cell uses ten independent training collections. A budget-by-repeat seed indexes each training stream. Common random numbers pair drag conditions. Estimators in a cell receive the same snapshots and actions. Disjoint validation and test streams contain 40 and 100 episodes per drag and repeat and are shared across budgets. All 217,500 collected transitions pass the common velocity-cap mask. All 1,500 fits completed and held-out rollouts remained finite. Saved outputs record coefficients, rank, condition number, runtime, per-episode metrics and failure status.
 
-In each cell we resample ten paired collection differences and report 95\% pointwise bootstrap intervals for the mean. These intervals are descriptive across cells. An interval containing zero flags an inconclusive difference. A descriptive 20-step minimum flags cells where neither median is useful. Penalized normalized RMSE includes every step, with normalized error $10^3$ per coordinate after numerical failure. Horizons at 50 are capped. The error ratio uses a $10^{-12}$ floor because the structured model is numerically close to exact at zero drag.
+For each cell we form ten paired differences, resample those differences with replacement 10,000 times, and take the 2.5th and 97.5th percentiles of the resampled means \cite{efron}. Drag comparisons share random numbers, and budgets within each repeat share holdout data, so the grid cells are statistically dependent. These intervals are descriptive and pointwise across the grid. An interval containing zero flags an inconclusive difference. A descriptive 20-step minimum flags cells where neither median is useful. Penalized normalized RMSE includes every step, with normalized error $10^3$ per coordinate after numerical failure. Horizons at 50 are capped. The error ratio uses a $10^{-12}$ floor because the structured model is numerically close to exact at zero drag.
 
 \begin{figure}[tbp]\centering
 \includegraphics[width=\linewidth]{model_suitability.png}
-\caption{Observed training-size and drag comparison. Left, paired mean steps for incomplete physics minus expanded nonlinear regression. Right, paired mean $\log_{10}$ ratio of nonlinear to incomplete rollout RMSE. Positive values favor incomplete physics. Brackets give 95\% pointwise paired bootstrap intervals. Color clips the large zero-drag error ratios while cell labels retain the measured values. Every horizon interval excludes zero and each cell has at least one median of 20 steps or more.}
+\caption{Observed training-size and drag comparison. Top, mean paired difference in reliable steps (incomplete physics minus expanded nonlinear regression). Bottom, mean paired $\log_{10}$ ratio of nonlinear to incomplete rollout RMSE. Positive values favor incomplete physics. Brackets give 95\% pointwise paired bootstrap intervals. Color clips the large zero-drag error ratios while cell labels retain the measured values. Every horizon interval excludes zero and each cell has at least one median of 20 steps or more.}
 \label{fig:suitability}
 \end{figure}
 
 The ranking reverses between zero and the first tested positive drag at every budget (Figure~\ref{fig:suitability}). At zero drag, the incomplete fit reaches 50 steps every time. The expanded direct model's median increases from 29 to 39.5 as the budget goes from 100 to 2,500. At $d=2$, the expanded model improves from 31 to 42 while the incomplete model changes from 11 to 12. Restoring drag reaches the cap in all cells. The largest corrected coefficient error in Euclidean norm is below $6\times10^{-6}$. The data establish a reversal between tested conditions. Its location between grid points remains unresolved.
 
-One-step, rollout and horizon-based validation rules all select incomplete physics at zero drag and expanded nonlinear regression at positive drag. The median selected test horizon is 38 steps. Empirical test coverage reaches 90\% at the validation-advertised horizon in 164 of 250 fits for each rule. Corrected physics and the matched-feature variants are excluded from these selection rules.
+Across all 250 factorial conditions and repeats, the one-step, rollout, and horizon-based validation rules choose identical models. They select incomplete physics at zero drag and expanded nonlinear regression at positive drag. The median selected test horizon is 38 steps. Empirical test coverage reaches 90\% at the validation-advertised horizon in 164 of 250 fits for each rule. Corrected physics and the matched-feature variants are excluded from these selection rules.
 
 \subsection{Matched-feature kinematic ablation}
 DMDc supplies a six-coefficient unconstrained linear update. The direct expanded model uses 18 nonlinear inputs and fits 54 coefficients for $\cos\theta^+$, $\sin\theta^+$ and $\omega^+$. Both matched variants fit $\Delta\omega$ from the same 18 scaled features and apply the same velocity clip. The unrestricted-angle fit estimates an extra wrapped angle residual $\wrap(\theta^+-\theta-\Delta t\,\omega^+)$ in the same library. The constrained variant fixes this residual to zero, imposing the semi-implicit angle update. The two fits have 36 and 18 coefficients, respectively. The three-coefficient incomplete and four-coefficient corrected models separately test omission and restoration of the acceleration term.
@@ -331,9 +333,9 @@ Both matched variants reach 50 reliable steps in every collection. Their velocit
 
 \FloatBarrier
 \section{Experiment III. Controlling Motion}\label{sec:control}
-All three clean-data learned controllers and the reference LQR complete all ten evaluation episodes in both environments. For Pendulum, completion alone provides no evidence of stabilization: zero and random control also run to the time limit. The learned controllers have mean quadratic state cost 0.01876, compared with 242.7 for zero action and 444.3 for random action. The representative trajectories in Figure~\ref{fig:ctrl} therefore need to be read together with the cost comparisons in Figure~\ref{fig:cost}.
+All three clean-data learned controllers and the reference LQR complete all ten evaluation episodes in both environments. For Pendulum, completion alone provides no evidence of stabilization: zero and random control also run to the time limit. The learned controllers have mean per-step quadratic cost 0.01876, compared with 242.7 for zero action and 444.3 for random action. The representative trajectories in Figure~\ref{fig:ctrl} therefore need to be read together with the cost comparisons in Figure~\ref{fig:cost}.
 
-CartPole mean state costs are 0.03649 for DMDc, 0.03654 for nonlinear regression, and 0.03658 for the structured model, compared with 0.03656 for reference LQR. Zero and random control fail before 250 steps in all ten trials. The learned models thus produce useful local controllers, but the cost differences among them are too small here to support a control advantage for structure.
+CartPole mean per-step quadratic costs are 0.03649 for DMDc, 0.03654 for nonlinear regression, and 0.03658 for the structured model, compared with 0.03656 for reference LQR. Zero and random control fail before 250 steps in all ten trials. The learned models thus produce useful local controllers, but the cost differences among them are too small here to support a control advantage for structure.
 
 This outcome is consistent with the experiment's scope. The controllers repeatedly observe the current state and operate near equilibrium, where the learned linearizations are similar. Broad open-loop errors need not change the local gains enough to alter these trajectories. Conversely, this test does not demonstrate recovery from arbitrary initial conditions: all learned controllers succeed, leaving little room for the completion metric to distinguish them.
 
@@ -345,13 +347,13 @@ This outcome is consistent with the experiment's scope. The controllers repeated
 \begin{figure}[p]\centering
 \includegraphics[width=.90\textwidth]{Pendulum-v1_control_costs.png}\par\medskip
 \includegraphics[width=.90\textwidth]{InvertedPendulum-v5_control_costs.png}
-\caption{Clean control costs and action effort across ten matched seeds; bars show between-seed standard deviations. State cost uses a logarithmic axis to show both successful regulation and the much larger zero/random-action costs. Differences among learned estimators are small in these local tests.}\label{fig:cost}
+\caption{Clean regulation across ten matched seeds. The left panels show mean per-step quadratic cost, including the action penalty, on a logarithmic scale. The right panels show mean squared applied action. Error bars show between-seed standard deviations.}\label{fig:cost}
 \end{figure}
 
 \subsection{Does horizon-based selection improve control?}
 Three rules choose among DMDc, expanded nonlinear features, and incomplete physics using validation data only: minimum normalized one-step error, minimum penalized 50-step rollout RMSE, or maximum empirical reliable horizon. Horizon ties use smaller rollout RMSE and then a fixed model order. Corrected physics is excluded from every rule.
 
-Each selected model supplies a local LQR with $Q=\operatorname{diag}(100,10)$ and $R=0.1$. For each fit, ten matched trials start from $\theta_0\sim U[-0.5,0.5]$ and $\omega_0\sim U[-1,1]$, with a random signed velocity impulse of magnitude 0.8 after the transition indexed 40. Torque is clipped at 2. Trials run 160 steps; success requires every state in the final 25 recorded steps to satisfy $|\theta|\leq0.05$ and $|\omega|\leq0.1$. We report accumulated state cost $\sum_k x_k^TQx_k$, not the action-penalized LQR design objective. Failed trials retain their full cost. A model without a stabilizing LQR receives zero success and a physical-state cost upper-bound penalty. All controllers in this run are available.
+Each selected model supplies a local LQR with $Q=\operatorname{diag}(100,10)$ and $R=0.1$. For each fit, ten matched trials start from $\theta_0\sim U[-0.5,0.5]$ and $\omega_0\sim U[-1,1]$, with a random signed velocity impulse of magnitude 0.8 after the transition indexed 40. Torque is clipped at 2. Trials run 160 steps; success requires every state in the final 25 recorded steps to satisfy $|\theta|\leq0.05$ and $|\omega|\leq0.1$. This experiment reports accumulated state cost $\sum_k x_k^TQx_k$. The action penalty enters controller synthesis only. Failed trials retain their full cost. A model without a stabilizing LQR receives zero success and a physical-state cost upper-bound penalty. All controllers in this run are available.
 
 All three selection rules choose incomplete physics at $d=0$ and expanded nonlinear features at every nonzero drag in every refitted repeat. Their paired control-cost differences are therefore exactly zero. Frozen-model choices differ, but absolute mean paired cost differences remain below $1.1\times10^{-4}$ against costs of order $10^4$. Figure~\ref{fig:mismatchselect} displays that overlap. Bootstrap intervals resample ten paired training repeats, not 100 trials as if their fitted controllers were independent. No practical control advantage from horizon selection is established.
 
@@ -363,7 +365,7 @@ Across models, the matched success fractions are 95\%, 77\%, 77\%, and 78\% at i
 \[
 \left.\frac{\mathrm d}{\mathrm d\omega}\bigl(d\omega|\omega|\bigr)\right|_{\omega=0}=\lim_{h\to0}d|h|=0.
 \]
-The true unsaturated Jacobians are $A=\bigl[\begin{smallmatrix}1+15\Delta t^2&\Delta t\\15\Delta t&1\end{smallmatrix}\bigr]$ and $B=(3\Delta t^2,3\Delta t)^T$ at every drag level. Misspecified fits can still bias the non-drag coefficients and estimated Jacobians. Local gain design and strong input clipping discard information that distinguishes nonlinear forecasts away from equilibrium. This explains why the prediction finding does not establish a control benefit. It does not rule out different outcomes for nonlinear predictive control, alternate initial states, or other costs.
+The true unsaturated Jacobians are $A=\bigl[\begin{smallmatrix}1+15\Delta t^2&\Delta t\\15\Delta t&1\end{smallmatrix}\bigr]$ and $B=(3\Delta t^2,3\Delta t)^T$ at every drag level. Misspecified fits can still bias the non-drag coefficients and estimated Jacobians. The true Jacobian invariance is a local result. It gives a reason for similar gains when the fitted Jacobians agree, while saturation and off-equilibrium drag can still affect the nonlinear response. The measured costs establish the scope of the comparison for these trials.
 
 \FloatBarrier
 \section{Discussion}\label{sec:discussion}
@@ -400,7 +402,7 @@ Local LQR performance was similar despite different forecasts. The feedback desi
 
 \FloatBarrier
 \section*{Code and data availability}
-The project repository at \url{https://github.com/jmckinley22/physics-informed-dmdc} provides the experiment scripts, source modules, dependency specifications, tests, and runnable Jupyter notebooks, together with the manuscript source, its referenced figure assets, and the compiled PDF. The unified workflow is \texttt{notebooks/research\_reproduction.ipynb}. The factorial configuration and aggregate are versioned. Per-fit and episode tables can be regenerated locally. The paper source and figures are under \texttt{report/}; the PDF is under \texttt{output/pdf/}. The repository README explains how to regenerate the experiments, render the manuscript figures, and compile the paper. Overleaf can compile the manuscript and figure files, while the Python experiments run locally.
+The \href{https://github.com/jmckinley22/physics-informed-dmdc/tree/0fdfd8ea93e765406d8e873204f880c523c750ac}{archived research snapshot} provides the experiment scripts, source modules, dependency specifications, tests, and runnable Jupyter notebooks, together with the manuscript source, its referenced figure assets, and the compiled PDF. The unified workflow is \texttt{notebooks/research\_reproduction.ipynb}. The factorial configuration is \texttt{configs/drag\_factorial.json}, and the versioned aggregate identifies run \texttt{a226307897c9}. The browser demonstrations illustrate individual trajectories. All results reported here come from native Python experiments. Per-fit and episode tables can be regenerated locally. The paper source and figures are under \texttt{report/}; the PDF is under \texttt{output/pdf/}. The repository README explains how to regenerate the experiments, render the manuscript figures, and compile the paper. Overleaf can compile the manuscript and figure files, while the Python experiments run locally.
 
 \appendix
 \section{Measurement noise and data quantity}
@@ -426,13 +428,13 @@ Noise & Pend. DMDc & Pend. structured & Cart DMDc & Cart structured\\\midrule
 \end{figure}
 
 \subsection{Noise in feedback observations}
-The feedback-noise test changes what the controller observes, rather than the data used for identification. Physical states remain clean for scoring. All ten learned-controller episodes complete the horizon through 10\% sensor noise. CartPole mean state cost rises from about 0.0589 to 0.2401 for DMDc and from 0.0590 to 0.2398 for the structured controller. Pendulum rises from about 0.02943 to 0.04885 for both. These trials use different seeds from the clean-control experiment, so their zero-noise costs need not match those in Section~\ref{sec:control}.
+The feedback-noise test changes what the controller observes, rather than the data used for identification. Physical states remain clean for scoring. All ten learned-controller episodes complete the horizon through 10\% sensor noise. CartPole mean per-step quadratic cost rises from about 0.0589 to 0.2401 for DMDc and from 0.0590 to 0.2398 for the structured controller. Pendulum rises from about 0.02943 to 0.04885 for both. These trials use different seeds from the clean-control experiment, so their zero-noise costs need not match those in Section~\ref{sec:control}.
 
 Figure~\ref{fig:noisectrl} shows the main result: noisy state feedback worsens regulation, while changing the estimator has little effect on these local control costs. The paired CartPole cost interval at 10\% includes zero. This is a limited comparison under the chosen costs, initial conditions, and noise scale, rather than evidence that the models are equivalent for general control tasks.
 \begin{figure}[p]\centering
 \includegraphics[width=.95\textwidth]{physics_controller_noise_success.png}\par\medskip
 \includegraphics[width=.95\textwidth]{physics_controller_noise_cost.png}
-\caption{Completion (top) and state cost (bottom) under noisy feedback observations. The logarithmic cost axes include the zero/random baselines. Learned-controller costs rise together even where completion remains at 100\%; Pendulum completion is its time cap, not a failure-based success measure.}\label{fig:noisectrl}
+\caption{Completion (top) and per-step quadratic cost (bottom) under noisy feedback observations. The logarithmic cost axes include the zero/random baselines. Learned-controller costs rise together even where completion remains at 100\%; Pendulum completion is its time cap, not a failure-based success measure.}\label{fig:noisectrl}
 \end{figure}
 
 \subsection{Sample efficiency}
@@ -542,21 +544,135 @@ For clean prediction, there are 20 test episodes in each Pendulum regime and 40 
 
 \FloatBarrier
 \begin{thebibliography}{99}
-\bibitem{schmid} P. J. Schmid, Dynamic mode decomposition of numerical and experimental data, \emph{J. Fluid Mech.}, 656, 5--28, 2010. doi:10.1017/S0022112010001217.
-\bibitem{tu} J. H. Tu et al., On dynamic mode decomposition: Theory and applications, \emph{J. Comput. Dyn.}, 1(2), 391--421, 2014. doi:10.3934/jcd.2014.1.391.
-\bibitem{kaiser} E. Kaiser, J. N. Kutz, and S. L. Brunton, Sparse identification of nonlinear dynamics for model predictive control in the low-data limit, \emph{Proc. R. Soc. A}, 474, 20180335, 2018. doi:10.1098/rspa.2018.0335.
-\bibitem{lutter} M. Lutter, C. Ritter, and J. Peters, Deep Lagrangian Networks: Using Physics as Model Prior for Deep Learning, \emph{ICLR}, 2019. arXiv:1907.04490.
-\bibitem{aphynity} Y. Yin et al., Augmenting Physical Models with Deep Networks for Complex Dynamics Forecasting, \emph{ICLR}, 2021. arXiv:2010.04456.
-\bibitem{petchey} O. L. Petchey et al., The ecological forecast horizon, and examples of its uses and determinants, \emph{Ecology Letters}, 18(7), 597--611, 2015. doi:10.1111/ele.12443.
-\bibitem{proctor} J. L. Proctor, S. L. Brunton, and J. N. Kutz, ``Dynamic Mode Decomposition with Control,'' \emph{SIAM Journal on Applied Dynamical Systems}, 15(1), 142--161, 2016. arXiv:1409.6358 (2014). doi:10.1137/15M1013857.
-\bibitem{baddoo} P. J. Baddoo, B. Herrmann, B. J. McKeon, J. N. Kutz, and S. L. Brunton, ``Physics-informed dynamic mode decomposition,'' \emph{Proceedings of the Royal Society A}, 479(2271), 20220576, 2023. doi:10.1098/rspa.2022.0576.
-\bibitem{sindy} S. L. Brunton, J. L. Proctor, and J. N. Kutz, ``Sparse identification of nonlinear dynamics with control (SINDYc),'' \emph{IFAC-PapersOnLine}, 49(18), 710--715, 2016. doi:10.1016/j.ifacol.2016.10.249.
-\bibitem{lqr} B. D. O. Anderson and J. B. Moore, \emph{Optimal Control: Linear Quadratic Methods}. Prentice Hall, 1990.
-\bibitem{gympendulum} Farama Foundation, ``Pendulum-v1: Gymnasium documentation,'' \url{https://gymnasium.farama.org/environments/classic_control/pendulum/}.
-\bibitem{gymcartpole} Farama Foundation, ``InvertedPendulum-v5: Gymnasium documentation,'' \url{https://gymnasium.farama.org/environments/mujoco/inverted_pendulum/}.
-\bibitem{pcdmd} Y. Yin et al., ``PCDMD: Physics-constrained dynamic mode decomposition for accurate and robust forecasting of dynamical systems with imperfect data and physics,'' \emph{Computer Physics Communications}, 304, 109303, 2024. doi:10.1016/j.cpc.2024.109303.
-\bibitem{yang} Y. Yang, M. A. Bhouri, and P. Perdikaris, ``Bayesian differential programming for robust systems identification under uncertainty,'' \emph{Proceedings of the Royal Society A}, 476, 20200290, 2020. doi:10.1098/rspa.2020.0290.
-\bibitem{ebers} M. R. Ebers, K. M. Steele, and J. N. Kutz, ``Discrepancy modeling framework: Learning missing physics, modeling systematic residuals, and disambiguating between deterministic and random effects,'' \emph{SIAM Journal on Applied Dynamical Systems}, 23(1), 440--469, 2024. doi:10.1137/22M148375X.
-\bibitem{somalwar} A. Somalwar, B. D. Lee, G. J. Pappas, and N. Matni, ``Statistical Efficiency of Single- and Multi-step Models for Forecasting and Control,'' arXiv:2603.23465, 2026. Preprint.
-\bibitem{ott} J. Ott, M. Kochenderfer, and S. Boyd, ``Informative Input Design for Dynamic Mode Decomposition,'' \emph{Proceedings of Machine Learning Research}, 283, 336--349, 2025.
-\end{thebibliography}\end{document}
+
+\bibitem{proctor}
+J.~L. Proctor, S.~L. Brunton, and J.~N. Kutz.
+Dynamic mode decomposition with control.
+\emph{SIAM Journal on Applied Dynamical Systems}, 15(1):142--161, 2016.
+\doi{10.1137/15M1013857}.
+
+\bibitem{gympendulum}
+Farama Foundation.
+Pendulum-v1.
+\emph{Gymnasium 1.2.0}.
+\href{https://gymnasium.farama.org/v1.2.0/environments/classic_control/pendulum/}{Documentation} and
+\href{https://github.com/Farama-Foundation/Gymnasium/blob/v1.2.0/gymnasium/envs/classic_control/pendulum.py}{tagged implementation}.
+
+\bibitem{gymcartpole}
+Farama Foundation.
+InvertedPendulum-v5.
+\emph{Gymnasium 1.2.0}.
+\href{https://gymnasium.farama.org/v1.2.0/environments/mujoco/inverted_pendulum/}{Documentation} and
+\href{https://github.com/Farama-Foundation/Gymnasium/blob/v1.2.0/gymnasium/envs/mujoco/inverted_pendulum_v5.py}{tagged implementation}.
+
+\bibitem{mujoco}
+E. Todorov, T. Erez, and Y. Tassa.
+MuJoCo: A physics engine for model-based control.
+In \emph{2012 IEEE/RSJ International Conference on Intelligent Robots and Systems}, pp.~5026--5033, 2012.
+\doi{10.1109/IROS.2012.6386109}.
+
+\bibitem{schmid}
+P.~J. Schmid.
+Dynamic mode decomposition of numerical and experimental data.
+\emph{Journal of Fluid Mechanics}, 656:5--28, 2010.
+\doi{10.1017/S0022112010001217}.
+
+\bibitem{tu}
+J.~H. Tu, C.~W. Rowley, D.~M. Luchtenburg, S.~L. Brunton, and J.~N. Kutz.
+On dynamic mode decomposition: Theory and applications.
+\emph{Journal of Computational Dynamics}, 1(2):391--421, 2014.
+\doi{10.3934/jcd.2014.1.391}.
+
+\bibitem{baddoo}
+P.~J. Baddoo, B. Herrmann, B.~J. McKeon, J.~N. Kutz, and S.~L. Brunton.
+Physics-informed dynamic mode decomposition.
+\emph{Proceedings of the Royal Society A}, 479(2271):20220576, 2023.
+\doi{10.1098/rspa.2022.0576}.
+
+\bibitem{sindy}
+S.~L. Brunton, J.~L. Proctor, and J.~N. Kutz.
+Sparse identification of nonlinear dynamics with control (SINDYc).
+\emph{IFAC-PapersOnLine}, 49(18):710--715, 2016.
+\doi{10.1016/j.ifacol.2016.10.249}.
+
+\bibitem{kaiser}
+E. Kaiser, J.~N. Kutz, and S.~L. Brunton.
+Sparse identification of nonlinear dynamics for model predictive control in the low-data limit.
+\emph{Proceedings of the Royal Society A}, 474(2219):20180335, 2018.
+\doi{10.1098/rspa.2018.0335}.
+
+\bibitem{lutter}
+M. Lutter, C. Ritter, and J. Peters.
+Deep Lagrangian networks: Using physics as model prior for deep learning.
+In \emph{International Conference on Learning Representations}, 2019.
+\href{https://openreview.net/pdf?id=BklHpjCqKm}{Conference paper}.
+
+\bibitem{aphynity}
+Y. Yin, V. Le Guen, J. Dona, E. de B\'ezenac, I. Ayed, N. Thome, and P. Gallinari.
+Augmenting physical models with deep networks for complex dynamics forecasting.
+In \emph{International Conference on Learning Representations}, 2021.
+\href{https://openreview.net/pdf?id=kmG8vRXTFv}{Conference paper}.
+
+\bibitem{yang}
+Y. Yang, M.~A. Bhouri, and P. Perdikaris.
+Bayesian differential programming for robust systems identification under uncertainty.
+\emph{Proceedings of the Royal Society A}, 476(2243):20200290, 2020.
+\doi{10.1098/rspa.2020.0290}.
+
+\bibitem{ebers}
+M.~R. Ebers, K.~M. Steele, and J.~N. Kutz.
+Discrepancy modeling framework: Learning missing physics, modeling systematic residuals, and disambiguating between deterministic and random effects.
+\emph{SIAM Journal on Applied Dynamical Systems}, 23(1):440--469, 2024.
+\doi{10.1137/22M148375X}.
+
+\bibitem{pcdmd}
+Y. Yin, C. Kou, S. Jia, L. Lu, X. Yuan, and Y. Luo.
+PCDMD: Physics-constrained dynamic mode decomposition for accurate and robust forecasting of dynamical systems with imperfect data and physics.
+\emph{Computer Physics Communications}, 304:109303, 2024.
+\doi{10.1016/j.cpc.2024.109303}.
+
+\bibitem{somalwar}
+A. Somalwar, B.~D. Lee, G.~J. Pappas, and N. Matni.
+Statistical efficiency of single- and multi-step models for forecasting and control.
+\href{https://arxiv.org/abs/2603.23465v1}{arXiv:2603.23465v1}, 2026. Preprint.
+
+\bibitem{petchey}
+O.~L. Petchey, M. Pontarp, T.~M. Massie, S. K\'efi, A. Ozgul, M. Weilenmann,
+G.~M. Palamara, F. Altermatt, B. Matthews, J.~M. Levine, D.~Z. Childs,
+B.~J. McGill, M.~E. Schaepman, B. Schmid, P. Spaak, A.~P. Beckerman,
+F. Pennekamp, and I.~S. Pearse.
+The ecological forecast horizon, and examples of its uses and determinants.
+\emph{Ecology Letters}, 18(7):597--611, 2015.
+\doi{10.1111/ele.12443}.
+
+\bibitem{scipyopt}
+SciPy Developers.
+\texttt{scipy.optimize.least\_squares}.
+\emph{SciPy 1.15.3 Reference Guide}.
+\href{https://docs.scipy.org/doc/scipy-1.15.3/reference/generated/scipy.optimize.least_squares.html}{Versioned documentation}.
+
+\bibitem{efron}
+B. Efron.
+Bootstrap methods: Another look at the jackknife.
+\emph{The Annals of Statistics}, 7(1):1--26, 1979.
+\doi{10.1214/aos/1176344552}.
+
+\bibitem{lqr}
+B.~D.~O. Anderson and J.~B. Moore.
+\emph{Optimal Control: Linear Quadratic Methods}.
+Prentice Hall, 1990. ISBN 0-13-638560-5.
+
+\bibitem{ott}
+J. Ott, M. Kochenderfer, and S. Boyd.
+Informative input design for dynamic mode decomposition.
+In \emph{Proceedings of the 7th Annual Learning for Dynamics \& Control Conference}, PMLR 283:336--349, 2025.
+\href{https://proceedings.mlr.press/v283/ott25a.html}{Proceedings}.
+
+\bibitem{wilson}
+E.~B. Wilson.
+Probable inference, the law of succession, and statistical inference.
+\emph{Journal of the American Statistical Association}, 22(158):209--212, 1927.
+\doi{10.1080/01621459.1927.10502953}.
+
+\end{thebibliography}
+\end{document}
