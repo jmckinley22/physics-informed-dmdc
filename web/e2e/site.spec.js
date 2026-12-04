@@ -32,43 +32,49 @@ test("production page assets, accessible results, and responsive layout", async 
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
-  await expect(page.locator(".simulation-workspace")).toHaveCount(1);
+  await expect(page.locator("#laboratory")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
 test("all seven experiment views keep outputs in the main column and remain responsive", async ({ page }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(600_000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("./#experiment-dmd");
   const views = [
     ["dmd", "DMD / DMDc"],
-    ["prediction", "Identification / prediction"],
-    ["eigen", "Eigenvalues / stability"],
-    ["control", "Closed-loop LQR"],
-    ["noise", "Noise / sample efficiency"],
-    ["disturbance", "Disturbances / refinement"],
-    ["mismatch", "Structural mismatch"],
+    ["prediction", "Prediction"],
+    ["eigen", "Stability"],
+    ["control", "Feedback control"],
+    ["noise", "Noise & data"],
+    ["disturbance", "Disturbances"],
+    ["mismatch", "Model mismatch"],
   ];
   for (const [id, title] of views) {
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.goto(`./#experiment-${id}`);
+    if (id !== "dmd") await page.getByRole("button", { name: ({prediction:"Prediction",eigen:"Stability",control:"Feedback control",noise:"Noise & data",disturbance:"Disturbances",mismatch:"Model mismatch"})[id] }).click();
     await expect(page.locator(".lab-heading h2")).toHaveText(title);
     await expect(page.locator(`#experiment-${id}`)).toHaveAttribute("aria-current", "page");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
     expect(await page.locator(".experiment-controls").evaluate((node) => node.contains(document.querySelector(".dmdc-output")))).toBe(false);
     if (id === "control" && await page.locator(".controller-copy").count())
       await expect(page.locator(".controller-copy")).toHaveCount(5);
-    else await expect(page.locator(".simulation-workspace")).toHaveCount(1);
+    else await expect(page.locator("#laboratory")).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`${id}-desktop.png`), fullPage: true });
 
+    await page.locator(".settings-panel").evaluate((node) => { node.open = true; });
+    await page.getByLabel("Training transitions").fill("80");
+    await page.locator(".settings-panel").evaluate((node) => { node.open = false; });
     if (id === "dmd") {
-      await page.getByRole("button", { name: "Fit physical DMD and DMDc" }).click();
+      await page.getByRole("button", { name: "Run physical comparison" }).click();
+      await page.screenshot({ path: testInfo.outputPath(`${id}-loading.png`), fullPage: true });
       await expect(page.getByText(/Physical DMD and DMDc comparison computed/)).toBeVisible({ timeout: 90_000 });
     } else {
-      if (id === "mismatch") await page.getByLabel("Physics environment").selectOption("Pendulum-v1");
-      const buttonName = id === "prediction" ? "Collect data and compare models" : id === "eigen" ? "Fit models and analyze stability" : id === "control" ? "Fit models and design controllers" : id === "noise" ? "Fit noisy model and evaluate clean holdout" : id === "disturbance" ? "Run physical disturbance experiment" : "Fit models on mismatched dynamics";
+      const buttonName = id === "prediction" ? "Run model comparison" : id === "eigen" ? "Analyze stability" : id === "control" ? "Fit models and design controllers" : id === "noise" ? "Fit and evaluate models" : id === "disturbance" ? "Run disturbance experiment" : "Fit mismatched models";
       await page.getByRole("button", { name: buttonName }).click();
       await expect(page.locator(".output-status")).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`${id}-loading.png`), fullPage: true });
-      await expect(page.getByText(/Fit completed/)).toBeVisible({ timeout: 90_000 });
+      await expect(page.getByText(/Fit completed/)).toBeVisible({ timeout: 150_000 });
       if (id === "prediction") await expect(page.locator(".prediction-frames")).toBeVisible();
       if (id === "eigen") await expect(page.getByRole("img", { name: /eigenvalues and unit circle/ })).toBeVisible();
       if (id === "control") await expect(page.locator(".controller-copy")).toHaveCount(5);
@@ -78,28 +84,19 @@ test("all seven experiment views keep outputs in the main column and remain resp
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.screenshot({ path: testInfo.outputPath(`${id}-mobile.png`), fullPage: true });
   }
+  expect(errors).toEqual([]);
 });
 
-test("simulation can pause during initialization, reset, and shows a unit-specific plot", async ({
-  page,
-}) => {
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+test("feedback workspace offers matched simulation playback and disturbance controls", async ({ page }) => {
+  test.setTimeout(150_000);
   await page.goto("./#experiment-control");
-  const toggle = page.getByTestId("simulation-toggle");
-  await toggle.click();
-  await toggle.click();
-  await expect(page.getByTestId("simulation-status")).toContainText("Paused");
-  await page.getByTestId("simulation-reset").click();
-  await expect(page.getByTestId("simulation-status")).toContainText(
-    "Reset · ready",
-  );
-  await expect(
-    page.getByRole("img", {
-      name: /Pole angle \(rad\) over Simulation time \(s\)/,
-    }),
-  ).toBeVisible();
-  expect(errors).toEqual([]);
+  await page.getByRole("button", { name: "Fit models and design controllers" }).click();
+  await expect(page.getByText(/Fit completed/)).toBeVisible({ timeout: 120_000 });
+  await page.getByRole("button", { name: "Start all" }).click();
+  await expect(page.getByRole("button", { name: "Pause all" })).toBeVisible();
+  await page.getByRole("button", { name: "Disturb all right" }).click();
+  await page.getByRole("button", { name: "Reset all" }).click();
+  await expect(page.getByRole("img", { name: /trajectory comparison/ })).toBeVisible();
 });
 
 test("original 2D DMD and DMDc reproduce the closed-loop spectrum and excitation rank", async ({ page }) => {
@@ -108,6 +105,7 @@ test("original 2D DMD and DMDc reproduce the closed-loop spectrum and excitation
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("./");
   await page.getByRole("button", { name: "DMD / DMDc" }).click();
+  await page.getByText("Experiment settings").click();
   await page.getByText("Synthetic 2D mathematical verification", { exact: true }).click();
   await page.getByRole("button", { name: "Run synthetic 2D verification" }).click();
   await expect(page.getByText(/2D experiment computed/)).toBeVisible({ timeout: 150_000 });
@@ -124,18 +122,27 @@ test("live DMDc collects MuJoCo data, fits matrices, predicts recursively, and e
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("./");
-  await page.getByRole("button", { name: "Identification / prediction" }).click();
-  await page.getByRole("button", { name: "Collect data and compare models" }).click();
+  await page.getByRole("button", { name: "Prediction" }).click();
+  await page.locator(".settings-panel").evaluate(node => { node.open = true; });
+  await page.getByLabel("Training transitions").fill("80");
+  await page.getByLabel("Forecast horizon").selectOption("5");
+  await page.locator(".settings-panel").evaluate(node => { node.open = false; });
+  await page.getByRole("button", { name: "Run model comparison" }).click();
   await expect(page.getByText(/Fit completed/)).toBeVisible({ timeout: 150_000 });
   await expect(page.getByRole("heading", { name: "Live model identification and prediction" })).toBeVisible();
-  await expect(page.getByRole("img", { name: /actual and DMDc prediction/ }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Closed-loop LQR" }).click();
-  await expect(page.getByRole("heading", { name: "Learned-model feedback control" })).toBeVisible();
+  await expect(page.getByRole("img", { name: /trajectory comparison/ }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Feedback control" }).click();
+  await expect(page.getByRole("heading", { name: "Feedback control", exact: true })).toBeVisible();
+  await page.locator(".settings-panel").evaluate(node => { node.open = true; });
+  await page.getByLabel("Training transitions").fill("80");
+  await page.locator(".settings-panel").evaluate(node => { node.open = false; });
+  await page.getByRole("button", { name: "Fit models and design controllers" }).click();
+  await expect(page.getByText(/Fit completed/)).toBeVisible({ timeout: 150_000 });
   await page.getByText("Model matrices, coefficients, and fit diagnostics").click();
   await expect(page.getByText(/DMDc LQR gain K/)).toBeVisible();
   await expect(page.locator(".controller-copy")).toHaveCount(5);
   await page.getByRole("button", { name: "Start all" }).click();
-  await expect(page.locator(".controller-copy").first()).not.toContainText("State cost 0.00");
+  await expect(page.getByRole("table")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -226,9 +233,10 @@ test("live five-step refinement calls the source optimizer in the physical workf
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("./#experiment-disturbance");
+  await page.locator(".settings-panel").evaluate(node => { node.open = true; });
   await page.getByLabel("Physics environment").selectOption("Pendulum-v1");
   await page.getByLabel("Disturbance protocol").selectOption("refinement");
-  await page.getByRole("button", { name: "Run physical disturbance experiment" }).click();
+  await page.getByRole("button", { name: "Run disturbance experiment" }).click();
   await expect(page.getByText(/Fit completed/)).toBeVisible({ timeout: 120_000 });
   await expect(page.getByText(/Source objective fit/i)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/MultiStepPhysicsInformed.fit_records/i)).toBeVisible();

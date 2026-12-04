@@ -92,7 +92,25 @@ export function ComparisonPlot({ actual = [], predicted = [], label = "state" })
   </svg>;
 }
 
-const MODEL_COLORS = { DMD: "#1764ab", DMDc: "#1764ab", "Known-B DMDc": "#6554a0", "Joint fixed feedback": "#b35c1e", "Joint excited DMDc": "#22814b", "Nonlinear features": "#d35d12", "Physics-structured": "#22814b", "Reference": "#59666d" };
+const MODEL_COLORS = { "Ground truth":"#202a30", DMD: "#1764ab", DMDc: "#1764ab", "Original DMDc":"#1764ab", "DMDc-derived LQR":"#1764ab", "Ordinary DMD":"#6554a0", "Known-B DMDc": "#6554a0", "Joint fixed feedback": "#b35c1e", "Joint excited DMDc": "#22814b", "Nonlinear features": "#d35d12", "Nonlinear regression":"#d35d12", "Nonlinear-regression LQR":"#d35d12", "Physics-structured":"#22814b", "Physics-structured regression":"#22814b", "Physics-structured LQR":"#22814b", "Reference":"#59666d", "Reference LQR":"#59666d", "No controller":"#a86616" };
+export function MultiSeriesTrajectoryPlot({ series = [], xLabel = "Step", yLabel = "State" }) {
+  const rows = series.flatMap((item) => (item.values || []).map((value, i) => ({
+    name: item.name, color: item.color || MODEL_COLORS[item.name] || "#357462",
+    x: item.xValues?.[i] ?? i, y: Number(value),
+  }))).filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
+  if (!rows.length) return <p className="plot-empty">No finite trajectory data.</p>;
+  const [xmin,xmax]=extent(rows.map(p=>p.x)), [ymin0,ymax0]=extent(rows.map(p=>p.y));
+  const pad={l:100,r:18,t:18,b:42}, width=900,height=310,pw=width-pad.l-pad.r,ph=height-pad.t-pad.b;
+  const span=ymax0-ymin0||1, ymin=ymin0-span*.08, ymax=ymax0+span*.08;
+  const X=x=>pad.l+(xmax===xmin ? .5 : (x-xmin)/(xmax-xmin))*pw, Y=y=>height-pad.b-(y-ymin)/(ymax-ymin)*ph;
+  const ticks=(a,b,n)=>Array.from({length:n+1},(_,i)=>a+(b-a)*i/n), fmt=x=>Number(x.toPrecision(3)).toString();
+  return <div className="multiseries-plot"><svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${yLabel} trajectory comparison over ${xLabel}`} className="line-plot">
+    {ticks(ymin,ymax,4).map((v,i)=><g key={i}><line x1={pad.l} x2={width-pad.r} y1={Y(v)} y2={Y(v)}/><text x={pad.l-8} y={Y(v)+4} textAnchor="end">{fmt(v)}</text></g>)}
+    {ticks(xmin,xmax,4).map((v,i)=><text key={i} x={X(v)} y={height-18} textAnchor="middle">{fmt(v)}</text>)}
+    {series.map((item,i)=>{const points=(item.values||[]).map((y,j)=>({x:item.xValues?.[j]??j,y:Number(y)})).filter(p=>Number.isFinite(p.y));return points.length>1?<polyline key={`${item.name}-${i}`} fill="none" stroke={item.color||MODEL_COLORS[item.name]||"#357462"} strokeWidth={item.name==="Ground truth"?3:2} strokeDasharray={item.name==="Ground truth"?undefined:"6 3"} points={points.map(p=>`${X(p.x)},${Y(p.y)}`).join(" ")}/>:null})}
+    <text x={width/2} y={height-2} textAnchor="middle">{xLabel}</text><text transform={`translate(14 ${height/2}) rotate(-90)`} textAnchor="middle">{yLabel}</text>
+  </svg><ul className="plot-legend">{series.map((item,i)=><li key={`${item.name}-${i}`} style={{"--model-color":item.color||MODEL_COLORS[item.name]||"#357462"}}>{item.name}</li>)}</ul></div>;
+}
 export function EigenvaluePlot({ series = [], closedLoop = false }) {
   const size = 280, center = size / 2, unit = 82;
   const vals = series.flatMap((s) => s.values || []);
