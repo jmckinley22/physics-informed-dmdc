@@ -1,10 +1,32 @@
-# Physics-Informed DMDc for Robotic Systems
+# When Physics Helps and Hurts Data-Driven System Identification
 
 **Authors:** Jackson McKinley and Grant Lawley
 
 This repository contains the paper and reproduction code for data-driven model identification and control comparisons for Gymnasium Pendulum-v1 and InvertedPendulum-v5. It includes the original DMDc baseline, an unconstrained nonlinear-feature regression baseline, a physics-structured estimator, and a five-step refinement. The structured model is this project’s implementation; it is not the piDMD algorithm.
 
-The repository includes the revised [paper PDF](output/pdf/dmdc_final_paper.pdf), [LaTeX source](report/dmdc_final_paper.tex), custom style, and the 20 figures referenced by the manuscript. Raw trajectories, generated result tables, exploratory outputs, ZIP exports, and LaTeX build intermediates remain ignored. See [report/README.md](report/README.md) for paper and Overleaf instructions.
+The repository includes the revised [paper PDF](output/pdf/dmdc_final_paper.pdf), [LaTeX source](report/dmdc_final_paper.tex), custom style, and the selected figures referenced by the manuscript. Raw trajectories, generated result tables, exploratory outputs, ZIP exports, and LaTeX build intermediates remain ignored. See [report/README.md](report/README.md) for paper and Overleaf instructions.
+
+## Research question
+
+Under what conditions does known mechanical structure improve data-driven identification, and when does it become a liability?
+
+1. **Learning Motion.** Accurate structure gives excellent broad Pendulum-v1 predictions. On InvertedPendulum-v5 it improves one-step error, while direct nonlinear regression has the best 50-step prediction.
+2. **Breaking the Assumptions.** The original refit-versus-transfer study shows a reversal when quadratic drag is missing. The new factorial study confirms that reversal at each of five sample budgets. At the strongest drag, expanding the training data from 100 to 2,500 transitions improves the median flexible horizon from 31 to 42 steps. Incomplete physics stays near 12. The matched kinematic comparison reaches the 50-step ceiling in both variants.
+3. **Controlling Motion.** The tested local LQRs show similar regulation despite the forecast differences. Quadratic drag has a zero derivative at the upright equilibrium and can still affect motion away from equilibrium.
+
+Read the [manuscript](output/pdf/dmdc_final_paper.pdf), [research audit](research/audit.md), [related-work comparison](research/related_work.md), and [reproduction notebook](notebooks/research_reproduction.ipynb).
+
+## Reproduce the factorial study and matched-feature comparison
+
+From the project environment:
+
+```bash
+python experiments/drag_factorial.py --pilot
+study_dir=$(python experiments/drag_factorial.py | tail -n 1)
+python experiments/render_model_suitability.py "$study_dir/summary.json"
+```
+
+The runner prints the output directory. The identifier includes source and package versions. If any change, pass the printed directory to the renderer. The [configuration](configs/drag_factorial.json) specifies five budgets, five drag levels, ten independent training collections per cell and disjoint validation and test streams. It uses common random numbers across drag levels. The fit table records coefficients, feature scaling, rank, condition number, timing and forecast failures. Episode-level rows and validation-selection outcomes are saved alongside it. The versioned [aggregate](web/public/assets/drag_factorial_v1.json) supports the published figure.
 
 ## Environment
 
@@ -31,7 +53,7 @@ python experiments/structural_mismatch.py --output results/structural_mismatch/s
 python experiments/render_manuscript_figures.py --results results --output report/figures
 ```
 
-The focused research extension is `notebooks/structural_mismatch.ipynb`: it compares refitting with frozen nominal parameters, evaluates an empirical prediction-tolerance horizon, and tests model selection under matched LQR trials. Its corrected-physics model is a diagnostic reference excluded from selection. This clean-data study does not claim a full noise/sample-size factorial experiment.
+The focused research extension is `notebooks/structural_mismatch.ipynb`: it compares refitting with frozen nominal parameters, evaluates an empirical prediction-tolerance horizon, and tests model selection under matched LQR trials. Its corrected-physics model is a diagnostic reference excluded from selection. The original fixed-budget study supplies refit and frozen-coefficient evidence. The independent clean budget-by-drag extension is reproduced with the main research notebook.
 
 The main Jupyter workflow is `notebooks/final_reproduction.ipynb`. It covers the original numerical example, clean prediction/control, measurement noise, and sample efficiency. `notebooks/disturbance_robustness.ipynb` covers physical disturbances, multi-step fitting, and impulse recovery. All three notebooks call the accompanying source modules and regenerate outputs locally; the notebooks intentionally have no cached result outputs. Register the active environment as the project kernel once with `python -m ipykernel install --user --name dmdc-control --display-name "Python 3.11 (DMDc project venv)"`. Select this kernel in Jupyter. To run a notebook end-to-end from a terminal, use `jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.kernel_name=dmdc-control notebooks/final_reproduction.ipynb` and the same command with `notebooks/disturbance_robustness.ipynb` or `notebooks/structural_mismatch.ipynb`.
 
@@ -53,8 +75,8 @@ latexmk -cd -pdf -interaction=nonstopmode -halt-on-error -outdir=../output/pdf r
 
 This produces `output/pdf/dmdc_final_paper.pdf`. The bibliography is embedded in the LaTeX source. To continue editing in Overleaf, upload the contents of `report/` (source, style, and `figures/`) as the project root and select `dmdc_final_paper.tex` with pdfLaTeX. See the [paper README](report/README.md) for details.
 
-To create the complete Overleaf handoff from the current checkout, run `python experiments/export_overleaf.py`. It writes `output/overleaf_export.zip`, including the paper, its 20 figures, and the three reproduction notebooks with code. Stage intended new source files first so the exporter can use the versioned file list. The ZIP omits raw data, cached outputs, earlier drafts, and build files.
+To create the complete Overleaf handoff from the current checkout, run `python experiments/export_overleaf.py`. It writes `output/overleaf_export.zip`, including the paper, its figures and the reproduction notebooks with code. Stage intended new source files first so the exporter can use the versioned file list. The ZIP omits raw data, cached outputs, earlier drafts, and build files.
 
 ## Reliability-study interpretation
 
-The reliable horizon is the largest tested prefix (up to 50 steps) meeting a 0.05-radian angle-error tolerance on at least 90% of validation trajectories. It is an empirical statistic rather than a stability or safety guarantee. Target-condition validation for frozen models is separate from evaluating their nominal advertised horizon under unseen physics. The study uses fresh collection streams for each of ten repeats; original clean/noise intervals retain their earlier, fixed-collection interpretation. Run the three notebooks to reproduce the baseline, disturbance, and structural-mismatch studies, respectively.
+The reliable horizon is the largest tested prefix (up to 50 steps) meeting a 0.05-radian angle-error tolerance on at least 90% of validation trajectories. It is an empirical statistic rather than a stability or safety guarantee. Target-condition validation for frozen models is separate from evaluating their nominal advertised horizon under unseen physics. The study uses fresh collection streams for each of ten repeats; original clean/noise intervals retain their earlier, fixed-collection interpretation. The unified notebook ties together nominal identification, structural mismatch and feedback. The original notebooks supply supporting diagnostics.

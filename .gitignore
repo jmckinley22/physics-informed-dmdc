@@ -50,6 +50,7 @@ tmp/
 !/report/figures/mismatch_prediction.png
 !/report/figures/mismatch_reliability.png
 !/report/figures/mismatch_selection.png
+!/report/figures/model_suitability.png
 !/report/figures/Pendulum-v1_stabilization_trajectory.png
 !/report/figures/InvertedPendulum-v5_stabilization_trajectory.png
 !/report/figures/Pendulum-v1_control_costs.png
@@ -69,10 +70,16 @@ tmp/
 !/output/pdf/dmdc_final_paper.pdf
 /results/
 
+# Generated static site dependencies/build output and copied Pyodide runtime.
+/web/node_modules/
+/web/dist/
+/web/public/pyodide/
+
 # Assignment planning and superseded exploratory work
 /FINAL_PROJECT_PLAN.md
 /report/methodology.md
-/configs/
+/configs/*
+!/configs/drag_factorial.json
 /experiments/inverted_pendulum.py
 /experiments/noise_analysis.py
 /experiments/reacher.py

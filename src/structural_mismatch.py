@@ -120,7 +120,7 @@ def reliability_from_errors(angle_errors,epsilon=.05,coverage=.9):
             'horizon_cap':errors.shape[1]}
 
 
-def evaluate(model,states,actions,scales,epsilon=.05,coverage=.9,failure_penalty=1000.):
+def evaluate(model,states,actions,scales,epsilon=.05,coverage=.9,failure_penalty=1000., *, include_episodes=False):
     n,H=actions.shape[:2];scales=np.asarray(scales)
     pred=predict_batch(model,states[:,:-1].reshape(-1,2),actions.reshape(-1,1))
     error=states[:,1:].reshape(-1,2)-pred;error[:,0]=wrap_angle(error[:,0])
@@ -134,5 +134,16 @@ def evaluate(model,states,actions,scales,epsilon=.05,coverage=.9,failure_penalty
         angles[alive,h]=np.abs(e[alive,0]);squared[alive,h]=np.minimum((e[alive]/scales)**2,failure_penalty**2)
         x=np.where(alive[:,None],y,0.)
     rel=reliability_from_errors(angles,epsilon,coverage)
+    episodes = {}
+    if include_episodes:
+        finite_prefix = np.maximum.accumulate(angles, axis=1)
+        one_step_errors = (error.reshape(n, H, 2) / scales)**2
+        episodes['episodes'] = [
+            {'episode': i, 'tolerance_prefix': int(np.sum(finite_prefix[i] <= epsilon)),
+             'finite_steps': int(np.isfinite(angles[i]).sum()),
+             'normalized_one_step_rmse': float(np.sqrt(one_step_errors[i].mean())),
+             'penalized_rollout_rmse': float(np.sqrt(squared[i].mean()))}
+            for i in range(n)
+        ]
     return {'normalized_one_step_rmse':one,'penalized_rollout_rmse':float(np.sqrt(np.mean(squared))),
-            'numerical_failure_rate':float((~alive).mean()),**rel}
+            'numerical_failure_rate':float((~alive).mean()),**rel,**episodes}

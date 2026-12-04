@@ -31,10 +31,11 @@ def export(destination: Path) -> Path:
 
     tracked = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode().split('\0')
     source_names = [name for name in tracked if name in ('pyproject.toml', 'requirements.txt')
-                    or name.startswith(('src/', 'experiments/', 'tests/', 'notebooks/'))]
+                    or name.startswith(('src/', 'experiments/', 'tests/', 'notebooks/', 'configs/', 'research/'))]
     # Fail instead of silently exporting an incomplete study before new files are staged.
     for required in ('src/structural_mismatch.py', 'experiments/structural_mismatch.py',
-                     'notebooks/structural_mismatch.ipynb'):
+                     'notebooks/structural_mismatch.ipynb', 'notebooks/research_reproduction.ipynb',
+                     'configs/drag_factorial.json', 'experiments/drag_factorial.py'):
         if required not in source_names:
             raise ValueError(f'Stage the intended reproduction source first: {required}')
     for name in source_names:
@@ -89,6 +90,8 @@ python experiments/physics_informed_robustness.py --data results/physics_informe
 python experiments/finalize_physics_study.py
 python experiments/disturbance_robustness.py --output results/disturbance_extension --measurement-replicates 10
 python experiments/structural_mismatch.py --output results/structural_mismatch/study --repeats 10 --base-seed 96000
+study_dir=$(python experiments/drag_factorial.py | tail -n 1)
+python experiments/render_model_suitability.py "$study_dir/summary.json" --manuscript ../figures --web "$study_dir/export"
 python experiments/render_manuscript_figures.py --results results --output ../figures
 python -m pytest
 ```
