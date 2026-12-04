@@ -1,0 +1,159 @@
+\NeedsTeXFormat{LaTeX2e}
+
+\RequirePackage[letterpaper,margin=1in]{geometry}
+\RequirePackage{amsmath,amssymb,amsthm,mathtools}
+\RequirePackage{enumitem}
+\RequirePackage{fancyhdr}
+\RequirePackage{listings}
+\RequirePackage{lastpage}
+\RequirePackage{microtype}
+\RequirePackage{needspace}
+\RequirePackage{xcolor}
+\RequirePackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  urlcolor=blue,
+  pdfborder={0 0 0}
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.45em}
+\setlist{nosep,leftmargin=2em}
+\allowdisplaybreaks
+
+\lstdefinestyle{courseworkcode}{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=single,
+  framerule=0.3pt,
+  rulecolor=\color{black!30},
+  xleftmargin=0.5em,
+  xrightmargin=0.5em,
+  aboveskip=0.8em,
+  belowskip=0.8em
+}
+\lstset{style=courseworkcode}
+
+\newcommand{\studentname}{}
+\newcommand{\coursename}{}
+\newcommand{\instructorname}{}
+\newcommand{\assignmentname}{Assignment}
+\newcommand{\runningtitle}{Assignment}
+\newcommand{\duedate}{}
+\newcommand{\assigneddate}{}
+\newcommand{\modulelabel}{}
+\newif\ifassignmentdatelabels
+\assignmentdatelabelsfalse
+
+\newcommand{\student}[1]{\renewcommand{\studentname}{#1}}
+\newcommand{\course}[1]{%
+  \renewcommand{\coursename}{#1}%
+  \renewcommand{\runningtitle}{#1\space \assignmentname}%
+}
+\newcommand{\instructor}[1]{\renewcommand{\instructorname}{#1}}
+\newcommand{\assignment}[1]{%
+  \renewcommand{\assignmentname}{#1}%
+  \renewcommand{\runningtitle}{\coursename\space #1}%
+}
+\newcommand{\homework}[1]{\assignment{Homework #1}}
+\newcommand{\due}[1]{\renewcommand{\duedate}{#1}}
+\newcommand{\assigned}[1]{\renewcommand{\assigneddate}{#1}}
+\newcommand{\module}[1]{\renewcommand{\modulelabel}{#1}}
+\newcommand{\showassignmentdatelabels}{\assignmentdatelabelstrue}
+
+\newcommand{\makeproblemsetheader}{%
+  \begin{center}
+    {\Large\bfseries \assignmentname\par}
+    \vspace{0.35em}
+    \if\relax\detokenize\expandafter{\coursename}\relax\else
+      {\coursename\par}
+    \fi
+    \if\relax\detokenize\expandafter{\instructorname}\relax\else
+      {\instructorname\par}
+    \fi
+    \if\relax\detokenize\expandafter{\modulelabel}\relax\else
+      {\modulelabel\par}
+    \fi
+    \if\relax\detokenize\expandafter{\assigneddate}\relax\else
+      \ifassignmentdatelabels
+        {Assigned: \assigneddate\par}
+      \else
+        {\assigneddate\par}
+      \fi
+    \fi
+    \if\relax\detokenize\expandafter{\duedate}\relax\else
+      \ifassignmentdatelabels
+        {Due: \duedate\par}
+      \else
+        {\duedate\par}
+      \fi
+    \fi
+  \end{center}
+  \vspace{0.25em}
+  \hrule
+  \vspace{1em}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\runningtitle}
+\rhead{\studentname}
+\cfoot{\thepage\ of \pageref*{LastPage}}
+\setlength{\headheight}{14pt}
+
+\newcommand{\problemsection}[1]{%
+  \Needspace{9\baselineskip}
+  \par\bigskip
+  {\large\bfseries Section #1\par}
+  \vspace{0.25em}
+}
+
+\newcommand{\points}[1]{\hfill{\normalfont\textit{(#1 points)}}}
+\newcommand{\scoreline}[2]{#1 & \rule{2.5em}{0.4pt}/#2\\}
+\newcommand{\scoretable}[1]{%
+  \begin{center}
+    \begin{tabular}{r@{\quad}l}
+      #1
+    \end{tabular}
+  \end{center}
+}
+\newcommand{\totalrow}[1]{\textbf{TOTAL} & \rule{2.5em}{0.4pt}/#1\\}
+\newcommand{\partlabel}[1]{\par\medskip\noindent\textbf{#1. }}
+
+\newenvironment{problem}[1]{%
+  \Needspace{7\baselineskip}
+  \par\medskip
+  \noindent\textbf{Problem #1. }\itshape
+}{%
+  \par\medskip
+}
+
+\newenvironment{answer}{%
+  \begin{proof}[Answer.]
+}{%
+  \end{proof}
+  \bigskip
+}
+
+\lstnewenvironment{pythoncode}{\lstset{language=Python}}{}
+\lstnewenvironment{pseudocode}{\lstset{language={},mathescape=true}}{}
+
+\newenvironment{solution}{%
+  \begin{proof}[Solution.]
+}{%
+  \end{proof}
+  \bigskip
+}
+
+\newcommand{\WTS}{\textsc{WTS}}
+\newcommand{\st}{\text{ s.t. }}
+\newcommand{\suchthat}{\,\middle|\,}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\N}{\mathbb{N}}
