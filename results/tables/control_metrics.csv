@@ -1,0 +1,61 @@
+env,noise_level,model,survival_rate,mean_steps,mean_cost
+pendulum,0.0,DMD (no control),1.0,200.0,258.63654991038754
+pendulum,0.0,DMDc,1.0,200.0,0.028320495137157974
+pendulum,0.0,Nonlinear Features,1.0,200.0,0.028320480137943645
+pendulum,0.0,Physics-Informed DMDc,1.0,200.0,0.028320479982055842
+pendulum,0.01,DMD (no control),1.0,200.0,280.95710515293814
+pendulum,0.01,DMDc,1.0,200.0,0.052809424048182216
+pendulum,0.01,Nonlinear Features,1.0,200.0,0.05280947548527598
+pendulum,0.01,Physics-Informed DMDc,1.0,200.0,0.05280964480982736
+pendulum,0.02,DMD (no control),1.0,200.0,280.95710515293814
+pendulum,0.02,DMDc,1.0,200.0,0.05295238054378335
+pendulum,0.02,Nonlinear Features,1.0,200.0,0.052953360572370003
+pendulum,0.02,Physics-Informed DMDc,1.0,200.0,0.05295349099504698
+pendulum,0.05,DMD (no control),1.0,200.0,280.95710515293814
+pendulum,0.05,DMDc,1.0,200.0,0.05394314457112924
+pendulum,0.05,Nonlinear Features,1.0,200.0,0.054053295689343216
+pendulum,0.05,Physics-Informed DMDc,1.0,200.0,0.05396432092342982
+pendulum,0.07,DMD (no control),1.0,200.0,280.95710515293814
+pendulum,0.07,DMDc,1.0,200.0,0.05502917277507582
+pendulum,0.07,Nonlinear Features,1.0,200.0,0.05569887930506452
+pendulum,0.07,Physics-Informed DMDc,1.0,200.0,0.05511817537674981
+cartpole,0.0,DMD (no control),0.0,15.6,3.3863198000939114
+cartpole,0.0,DMDc,1.0,200.0,0.015493502798205905
+cartpole,0.0,Nonlinear Features,1.0,200.0,0.015423184749160202
+cartpole,0.0,Physics-Informed DMDc,1.0,200.0,0.015426112129126405
+cartpole,0.01,DMD (no control),0.0,14.0,3.7000853967328915
+cartpole,0.01,DMDc,1.0,200.0,0.016983237233580282
+cartpole,0.01,Nonlinear Features,1.0,200.0,0.016923866545279408
+cartpole,0.01,Physics-Informed DMDc,1.0,200.0,0.01691977120241481
+cartpole,0.02,DMD (no control),0.0,14.0,3.7000853967328915
+cartpole,0.02,DMDc,1.0,200.0,0.01952685573718467
+cartpole,0.02,Nonlinear Features,1.0,200.0,0.019497910730777758
+cartpole,0.02,Physics-Informed DMDc,1.0,200.0,0.01953916482878637
+cartpole,0.05,DMD (no control),0.0,14.0,3.7000853967328915
+cartpole,0.05,DMDc,1.0,200.0,0.035917530630767615
+cartpole,0.05,Nonlinear Features,1.0,200.0,0.03585457538803757
+cartpole,0.05,Physics-Informed DMDc,1.0,200.0,0.037270880622588584
+cartpole,0.07,DMD (no control),0.0,14.0,3.7000853967328915
+cartpole,0.07,DMDc,1.0,200.0,0.06497372934795216
+cartpole,0.07,Nonlinear Features,1.0,200.0,0.0646977858000127
+cartpole,0.07,Physics-Informed DMDc,1.0,200.0,0.05693329887448073
+double_pendulum,0.0,DMD (no control),0.0,12.6,137.78606639277112
+double_pendulum,0.0,DMDc,0.0,36.1,8.02984274948979
+double_pendulum,0.0,Nonlinear Features,0.0,72.7,31.988372133654288
+double_pendulum,0.0,Physics-Informed DMDc,1.0,200.0,0.052848172427470974
+double_pendulum,0.01,DMD (no control),0.0,12.9,138.84721488341506
+double_pendulum,0.01,DMDc,0.0,29.4,8.995004825087262
+double_pendulum,0.01,Nonlinear Features,0.0,68.1,32.77412704843556
+double_pendulum,0.01,Physics-Informed DMDc,1.0,200.0,0.7240793421002685
+double_pendulum,0.02,DMD (no control),0.0,12.9,138.84721488341506
+double_pendulum,0.02,DMDc,0.0,30.3,8.474250224169896
+double_pendulum,0.02,Nonlinear Features,0.0,69.8,33.049787108302745
+double_pendulum,0.02,Physics-Informed DMDc,1.0,200.0,2.532658823490878
+double_pendulum,0.05,DMD (no control),0.0,12.9,138.84721488341506
+double_pendulum,0.05,DMDc,0.0,29.2,8.982502085042324
+double_pendulum,0.05,Nonlinear Features,0.0,43.6,13.276810918097624
+double_pendulum,0.05,Physics-Informed DMDc,0.9,189.8,13.356717171622227
+double_pendulum,0.07,DMD (no control),0.0,12.9,138.84721488341506
+double_pendulum,0.07,DMDc,0.0,25.8,9.663416532093027
+double_pendulum,0.07,Nonlinear Features,0.0,35.1,11.151761808005983
+double_pendulum,0.07,Physics-Informed DMDc,0.7,169.1,28.733153137811648

@@ -1,5 +1,6 @@
 # Python environments and generated files
 .venv*/
+venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -38,44 +39,17 @@ tmp/
 *.out
 *.synctex.gz
 /report/*
-!/report/dmdc_final_paper.tex
+!/report/short_report.tex
 !/report/coursework.sty
 !/report/references.bib
-!/report/README.md
-!/report/archive/
-/report/archive/*
-!/report/archive/dmdc_full_33_pages.tex
-!/report/archive/dmdc_full_33_pages.pdf
-!/report/figures/
-/report/figures/*
-!/report/figures/pendulum_local_trajectory_prediction.png
-!/report/figures/pendulum_broad_trajectory_prediction.png
-!/report/figures/cartpole_local_trajectory_prediction.png
-!/report/figures/spectra_comparison.png
-!/report/figures/paper_eigenvalues.png
-!/report/figures/cartpole_lqr.pdf
-!/report/figures/mismatch_prediction.png
-!/report/figures/mismatch_reliability.png
-!/report/figures/mismatch_selection.png
-!/report/figures/model_suitability.png
-!/report/figures/Pendulum-v1_stabilization_trajectory.png
-!/report/figures/InvertedPendulum-v5_stabilization_trajectory.png
-!/report/figures/Pendulum-v1_control_costs.png
-!/report/figures/InvertedPendulum-v5_control_costs.png
-!/report/figures/physics_noise_rmse.png
-!/report/figures/physics_controller_noise_success.png
-!/report/figures/physics_controller_noise_cost.png
-!/report/figures/physics_sample_efficiency.png
-!/report/figures/noise_aware_identification.png
-!/report/figures/physical_disturbance_prediction.png
-!/report/figures/physical_disturbance_control_cost.png
-!/report/figures/physical_disturbance_survival.png
-!/report/figures/impulse_recovery.png
+!/report/Data_Driven_DMDc_Presentation.pptx
 /output/*
 !/output/pdf/
 /output/pdf/*
-!/output/pdf/dmdc_final_paper.pdf
-/results/
+!/output/pdf/short_report.pdf
+/results/*
+!/results/figures/
+!/results/tables/
 
 # Generated static site dependencies/build output and copied Pyodide runtime.
 /web/node_modules/
