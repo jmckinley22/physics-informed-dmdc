@@ -23,5 +23,3 @@ py-modules = ["models", "envs", "control", "plotting"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-# This retired exploratory test can still exist in older local checkouts.
-addopts = ["--ignore=tests/test_regularization.py"]

@@ -17,13 +17,12 @@ from envs import (
     collect_episodes,
     stack_snapshots,
 )
-from models import BaseModel, PhysicsInformedDMDcModel, build_all_models, wrap_angle
+from models import BaseModel, build_all_models, wrap_angle
 from plotting import plot_cross_env_summary, plot_environment_dashboard
 
 
 NOISE_LEVELS = (0.0, 0.01, 0.02, 0.05, 0.07)
 ROLLOUT_RMSE_CAP = 100.0
-PHYSICS_WINDOW = 4
 
 
 def _one_step_rmse(model: BaseModel, X_test: np.ndarray, Y_test: np.ndarray, U_test: np.ndarray) -> float:
@@ -90,21 +89,28 @@ def run_environment(
     rollout_example["True"] = ex_ep["states"][: h_ex + 1, ang_col]
 
     for noise_level in NOISE_LEVELS:
-        key = {"env": env_key, "noise_level": noise_level}
         noisy_train = add_gaussian_noise(train_eps, noise_level, coord_rms, seed=900 + int(noise_level * 1000))
         X_tr, Y_tr, U_tr = stack_snapshots(noisy_train)
 
         for model in build_all_models(env_key, spec.dt):
-            if isinstance(model, PhysicsInformedDMDcModel):
-                model.fit_episodes(noisy_train, window=PHYSICS_WINDOW)
+            if hasattr(model, "fit_episodes"):
+                model.fit_episodes(noisy_train, window=4)
             else:
                 model.fit(X_tr, Y_tr, U_tr)
+            one_rmse = _one_step_rmse(model, X_test, Y_test, U_test)
             multi_rmse, divergence_rate = _rollout_metrics(model, test_eps)
-            prediction = {
-                "one_step_rmse": _one_step_rmse(model, X_test, Y_test, U_test),
+            pred_rows.append({
+                "env": env_key,
+                "noise_level": noise_level,
+                "model": model.name,
+                "one_step_rmse": one_rmse,
                 "multistep_rmse": multi_rmse,
                 "rollout_divergence_rate": divergence_rate,
-            }
+            })
+
+            if noise_level == 0.0:
+                pred_traj = model.rollout(ex_ep["states"][0], ex_ep["actions"][:h_ex])
+                rollout_example[model.name] = pred_traj[:, ang_col]
 
             K = controller_from_model(model)
             ctrl_res = evaluate_controller(
@@ -116,17 +122,16 @@ def run_environment(
                 obs_noise_level=noise_level,
                 coord_rms=coord_rms,
             )
-            control = {
+            ctrl_rows.append({
+                "env": env_key,
+                "noise_level": noise_level,
+                "model": model.name,
                 "survival_rate": ctrl_res["survival_rate"],
                 "stabilization_rate": ctrl_res["stabilization_rate"],
                 "mean_steps": ctrl_res["mean_steps"],
                 "mean_cost": ctrl_res["mean_cost"],
-            }
-            pred_rows.append({**key, "model": model.name, **prediction})
-            ctrl_rows.append({**key, "model": model.name, **control})
+            })
             if noise_level == 0.0:
-                pred_traj = model.rollout(ex_ep["states"][0], ex_ep["actions"][:h_ex])
-                rollout_example[model.name] = pred_traj[:, ang_col]
                 control_trajs[model.name] = ctrl_res["sample_angles"]
 
     pred_df = pd.DataFrame(pred_rows)
