@@ -33,7 +33,7 @@ python experiments/run_all.py --output results
 
 ## PowerPoint and presentation PDF
 
-The [PowerPoint source](report/Data_Driven_DMDc_Presentation.pptx) reflects the verified results and includes the regenerated plots on slides 7–10. Re-export `Data_Driven_DMDc_Presentation.pdf` from this deck for a matching slides PDF.
+The [presentation PDF](output/pdf/Data_Driven_DMDc_Presentation.pdf) is the 11-slide export of the [editable PowerPoint](report/Data_Driven_DMDc_Presentation.pptx). Slides 7–10 include the regenerated plots.
 
 | Slides | Revision |
 | --- | --- |
