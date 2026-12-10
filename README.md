@@ -7,7 +7,7 @@ This repository compares **four modeling approaches** across **three mechanical 
 1. **DMD (no control)**: $x_{k+1} = A x_k$ via truncated SVD. Cannot choose actions ($u_k = 0$).
 2. **DMDc**: $x_{k+1} = A x_k + B u_k$ via truncated SVD on $[X; U]$.
 3. **Nonlinear Features**: $x_{k+1} = W \phi(x_k, u_k)$ via ridge-stabilized least squares on trigonometric and state-action features.
-4. **Physics-Informed DMDc**: Regresses accelerations $\ddot{q} \approx (v_{k+1} - v_k) / \Delta t$ onto rigid-body Euler–Lagrange features (gravity $\sin\theta$, damping, centrifugal coupling $\omega^2 \sin\theta$, and control input $u$) while enforcing exact kinematic integration for positions and angles.
+4. **Physics-Informed DMDc** uses four-step average accelerations and rigid-body Euler–Lagrange features to fit the velocity dynamics. It advances positions with semi-implicit Euler for Pendulum and trapezoidal integration for the MuJoCo environments.
 
 ## Environments (`src/envs.py`)
 
@@ -25,4 +25,7 @@ python -m pytest -q
 python experiments/run_all.py --output results
 ```
 
-Outputs are written to `results/tables/prediction_metrics.csv`, `results/tables/control_metrics.csv`, and `results/figures/` (`pendulum_comparison.png`, `cartpole_comparison.png`, `double_pendulum_comparison.png`, `all_environments_summary.png`).
+The runner writes comparison plots to `results/figures/` and two CSVs to `results/tables/`.
+
+- `prediction_metrics.csv` reports one-step RMSE, 20-step rollout RMSE, and the fraction of rollouts aborted for divergence. Each rollout contributes at most 100 RMSE before aggregation.
+- `control_metrics.csv` reports full-horizon survival, upright stabilization, mean steps, and mean per-step cost. A trial counts as stabilized if it survives and every pole stays within 0.1 rad of upright and 0.5 rad/s of zero angular speed for the final 20 steps. Controllers share initial conditions and per-episode standard-normal noise draws.
