@@ -38,7 +38,7 @@ Mathematical Methods for Engineers
 
 \vspace{2em}
 \begin{abstract}
-Data-driven system identification provides a framework for modeling and controlling mechanical systems directly from observed trajectories without requiring detailed knowledge of the underlying physical parameters. In this work, we compare four modeling approaches---Dynamic Mode Decomposition (DMD), Dynamic Mode Decomposition with Control (DMDc), nonlinear feature regression, and Physics-Informed DMDc---on three benchmark systems of increasing complexity: Pendulum, CartPole, and Double Pendulum. For each method, we evaluate both open-loop prediction accuracy and closed-loop control performance by designing Linear-Quadratic Regulators (LQRs) from the learned models and testing their ability to stabilize the upright equilibrium. We further examine robustness by introducing Gaussian observation noise ranging from 0\% to 7\% of each state's root-mean-square value. The results show that incorporating control inputs through DMDc is essential for stabilizing unstable systems, while nonlinear feature regression can improve prediction accuracy on simpler dynamics. Across all experiments, Physics-Informed DMDc provides the best overall balance between prediction accuracy, robustness, and control performance. In particular, it achieves orders-of-magnitude lower prediction error on Pendulum, maintains 100\% stabilization with the lowest control cost on CartPole under 7\% observation noise, and is the only learned model capable of stabilizing the Double Pendulum, achieving 100\% clean and 2\%-noise survival and 70\% survival even at 7\% noise. These findings suggest that incorporating even modest amounts of physical structure into data-driven models can significantly improve their effectiveness for prediction and feedback control.
+Data-driven system identification provides a framework for modeling and controlling mechanical systems directly from observed trajectories without requiring detailed knowledge of the underlying physical parameters. In this work, we compare four modeling approaches---Dynamic Mode Decomposition (DMD), Dynamic Mode Decomposition with Control (DMDc), nonlinear feature regression, and Physics-Informed DMDc---on three benchmark systems of increasing complexity: Pendulum, CartPole, and Double Pendulum. For each method, we evaluate both open-loop prediction accuracy and closed-loop control performance by designing Linear-Quadratic Regulators (LQRs) from the learned models and testing their ability to stabilize the upright equilibrium. We further examine robustness by introducing Gaussian observation noise ranging from 0\% to 7\% of each state's root-mean-square value. The results show that incorporating control inputs enables feedback stabilization on the tested systems, while nonlinear feature regression can improve prediction accuracy on simpler dynamics. Physics-Informed DMDc achieves orders-of-magnitude lower prediction error on Pendulum and maintains 100\% stabilization with the lowest control cost on CartPole under 7\% observation noise. Under the original training protocol, it is the only fitted controller to meet the upright criterion in all clean Double Pendulum trials, despite divergence in 13 of 15 clean prediction rollouts. On Double Pendulum, it reaches 100\% survival at 2\% and 5\% noise and 70\% survival at 7\% noise. At those noise levels, no trial satisfies the final upright criterion. These findings suggest that incorporating even modest amounts of physical structure into data-driven models can significantly improve their effectiveness for prediction and feedback control.
 \end{abstract}
 \end{titlepage}
 
@@ -57,7 +57,7 @@ x_{k+1} = A x_k + B u_k = \begin{bmatrix} A & B \end{bmatrix} \begin{bmatrix} x_
 \]
 where $\Omega = [X^T,\; U^T]^T \in \mathbb{R}^{(n+m) \times N}$. Applying truncated SVD to the augmented data matrix $\Omega \approx \widetilde{U}_p \widetilde{\Sigma}_p \widetilde{V}_p^T$ yields the joint least-squares estimate $[\widehat{A}\;\; \widehat{B}] = X' \widetilde{V}_p \widetilde{\Sigma}_p^{-1} \widetilde{U}_p^T$. Provided the inputs supply sufficient independent excitation so that $\Omega$ has full row rank, DMDc separates the intrinsic state dynamics $A$ from the actuation matrix $B$, enabling downstream LQR synthesis.
 
-Despite this improvement, unconstrained linear DMDc and direct nonlinear feature regression \parencite{sindy,kaiser} treat all coordinates of $x_{k+1}$ as independent regression targets. In mechanical systems, generalized positions $q$ and velocities $v$ are linked by exact kinematic integration, and external forces enter the dynamics strictly through acceleration. Fitting positions and angles directly from data allows regression to introduce unphysical coordinate updates and extra free parameters, which can distort the local Jacobian $(A, B)$ around the upright equilibrium and degrade LQR stabilization on tightly coupled systems. Physics-Informed DMDc \parencite{baddoo} addresses this limitation by partitioning the state as $x_k = [q_k^T,\; v_k^T]^T$, enforcing discrete-time kinematic integration for $q_{k+1}$, and fitting acceleration dynamics via a four-step integral (weak-form) formulation $(v_{k+4} - v_k)/(4\Delta t) = W_{\text{acc}} \bar{\psi}_k$ over Euler--Lagrange basis terms (gravity, damping, centrifugal coupling, and control input). Averaging the basis $\bar{\psi}_k$ and velocity change across four steps avoids single-step finite-difference noise amplification while preserving high-frequency control impulses, yielding more reliable equilibrium linearizations for feedback control.
+Despite this improvement, unconstrained linear DMDc and direct nonlinear feature regression \parencite{sindy,kaiser} treat all coordinates of $x_{k+1}$ as independent regression targets. In mechanical systems, generalized positions $q$ and velocities $v$ are linked by exact kinematic integration, and external forces enter the dynamics strictly through acceleration. Fitting positions and angles directly from data allows regression to introduce unphysical coordinate updates and extra free parameters, which can distort the local Jacobian $(A, B)$ around the upright equilibrium and degrade LQR stabilization on tightly coupled systems. Physics-Informed DMDc \parencite{baddoo} addresses this limitation by partitioning the state as $x_k = [q_k^T,\; v_k^T]^T$, enforcing discrete-time kinematic integration for $q_{k+1}$, and fitting acceleration dynamics via a four-step integral (weak-form) formulation $(v_{k+4} - v_k)/(4\Delta t) = W_{\text{acc}} \bar{\psi}_k$ over Euler--Lagrange basis terms (gravity, damping, centrifugal coupling, and control input). Averaging the basis $\bar{\psi}_k$ and velocity change across four steps reduces the amplification of velocity measurement noise and aligns the averaged features, including the input, with the velocity change.
 
 \section{Modeling Approaches and Feature Design}
 Given $N$ recorded transitions $(x_k, u_k, x_{k+1})$ stacked into snapshot matrices $X$, $U$, and $X'$, we compare four discrete-time estimators summarized in Table~\ref{tab:features}.
@@ -94,7 +94,7 @@ DMDc & & \emph{CartPole:} $[\sin\theta, v, \omega, \omega^2\sin\theta, u]^T$ & 1
 \end{tabular}
 \end{table}
 
-Each controllable model is linearized by central finite differences around the upright equilibrium $(x_{\text{ref}}=0, u_{\text{ref}}=0)$ to obtain $(A, B)$, and a discrete-time Linear-Quadratic Regulator (LQR) solves the algebraic Riccati equation \parencite{lqr} for the optimal feedback gain $K$ minimizing $\sum_{k=0}^{\infty} (x_k^T Q x_k + u_k^T R u_k)$, yielding $u_k = \clip(-K x_k,\; u_{\min},\; u_{\max})$.
+For DMDc, controller synthesis uses the fitted matrices $(A,B)$ directly. For nonlinear models, central finite differences around the upright reference $(x_{\text{ref}}=0, u_{\text{ref}}=0)$ give the local matrices. Discrete-time Linear-Quadratic Regulator (LQR) synthesis solves the algebraic Riccati equation \parencite{lqr} for the optimal feedback gain $K$ minimizing $\sum_{k=0}^{\infty} (x_k^T Q x_k + u_k^T R u_k)$, yielding $u_k = \clip(-K x_k,\; u_{\min},\; u_{\max})$.
 
 \section{Experimental Setup}
 We evaluate all four models across three simulated mechanical control benchmarks in Gymnasium and MuJoCo, each requiring active stabilization around an unstable upright equilibrium.
@@ -105,7 +105,7 @@ We evaluate all four models across three simulated mechanical control benchmarks
 
 \textbf{Double Pendulum} is integrated at $\Delta t = 0.05\text{ s}$ with 6D state $[p, \theta_1, \theta_2, v, \omega_1, \omega_2]$ and force $u \in [-1, 1]$. The control task is to balance two coupled, stacked poles simultaneously upright ($\theta_1 = \theta_2 = 0$) on a moving cart using only a single horizontal cart force, terminating early if the upper tip drops below its height threshold, with LQR weights $Q = \operatorname{diag}(1, 100, 100, 1, 10, 10)$ and $R = 0.1$.
 
-For each environment, we collect 30 training episodes and 15 held-out test episodes (up to 80 steps per episode) initialized near the upright equilibrium. Trajectories are generated using a noisy reference-LQR teacher with Gaussian exploration ($\sigma = 0.25\,u_{\max}$) so the unstable MuJoCo systems remain in the operating region while exciting all state-action directions. Snapshot pairs $(X, U, X')$ are stacked strictly within episode boundaries. Each model is evaluated on three criteria: (1) \textbf{open-loop prediction} (one-step RMSE and 20-step rollout RMSE on clean test trajectories, with divergent rollouts capped at 100.0 RMSE), (2) \textbf{closed-loop control} (10 test episodes of 200 steps using the model's LQR gain $K$, reporting survival rate, mean steps, and mean per-step quadratic cost $\frac{1}{T}\sum_{k=1}^{T}(x_k^T Q x_k + R u_k^2)$, where lower cost indicates tighter stabilization near upright with less control effort), and (3) \textbf{Gaussian observation noise robustness}, where zero-mean Gaussian noise at 0\%, 1\%, 2\%, 5\%, and 7\% of each coordinate's training RMS is added to training states prior to model fitting and to feedback observations during closed-loop control.
+For each environment, we collect 30 training episodes and 15 held-out test episodes (up to 80 steps per episode) initialized near the upright equilibrium. Trajectories are generated using a noisy reference-LQR teacher with Gaussian exploration ($\sigma = 0.25\,u_{\max}$) to excite the state and action directions. Some Double Pendulum trajectories leave the near-upright region, and 9 of 30 training episodes end before 80 steps. Snapshot pairs $(X, U, X')$ are stacked strictly within episode boundaries. Each model is evaluated on three criteria: (1) \textbf{open-loop prediction} (one-step RMSE and 20-step rollout RMSE on clean test trajectories, with each episode capped at 100.0 RMSE before aggregation and divergent episodes assigned that cap), (2) \textbf{closed-loop control} (10 test episodes of 200 steps using the model's LQR gain $K$, reporting full-horizon survival, upright stabilization, mean steps, and mean per-step quadratic cost $\frac{1}{T}\sum_{k=1}^{T}(x_k^T Q x_k + R u_k^2)$, computed over each trial’s observed steps and interpreted together with survival), and (3) \textbf{Gaussian observation noise robustness}, where zero-mean Gaussian noise at 0\%, 1\%, 2\%, 5\%, and 7\% of each coordinate's training RMS is added to training states prior to model fitting and to feedback observations during closed-loop control. Controllers share the same starting states and per-episode noise draws. A trial counts as stabilized if it survives and all pole angles and angular speeds stay within $0.1$ rad of upright and $0.5$ rad/s of zero, respectively, over the final 20 steps.
 
 \section{Results and Discussion}
 
@@ -121,29 +121,29 @@ Table~\ref{tab:summary} summarizes model prediction accuracy and closed-loop con
 \toprule
 Env. & Model & 1-Step & 20-Step & Clean & 2\% Noise & 5\% Noise & 7\% Noise \\
 \midrule
-Pendulum & DMD (no ctrl) & $5.65{\times}10^{-2}$ & $7.28{\times}10^{-2}$ & 100\% (258.64) & 100\% (280.96) & 100\% (280.96) & 100\% (280.96) \\
- & DMDc & $7.31{\times}10^{-5}$ & $6.96{\times}10^{-3}$ & 100\% (0.0283) & 100\% (0.0530) & 100\% (0.0539) & 100\% (0.0550) \\
- & Nonlinear Feat. & $4.55{\times}10^{-8}$ & $1.04{\times}10^{-5}$ & 100\% (0.0283) & 100\% (0.0530) & 100\% (0.0541) & 100\% (0.0557) \\
- & Physics-Inf. DMDc & $\mathbf{2.69{\times}10^{-9}}$ & $\mathbf{4.13{\times}10^{-8}}$ & 100\% (0.0283) & 100\% (0.0530) & 100\% (0.0540) & 100\% (0.0551) \\
+Pendulum & DMD (no ctrl) & $5.65{\times}10^{-2}$ & $7.28{\times}10^{-2}$ & 100\% (258.64) & 100\% (258.64) & 100\% (258.64) & 100\% (258.64) \\
+ & DMDc & $7.31{\times}10^{-5}$ & $6.96{\times}10^{-3}$ & 100\% (0.0283) & 100\% (0.0285) & 100\% (0.0295) & 100\% (0.0305) \\
+ & Nonlinear Feat. & $4.55{\times}10^{-8}$ & $1.04{\times}10^{-5}$ & 100\% (0.0283) & 100\% (0.0285) & 100\% (0.0295) & 100\% (0.0307) \\
+ & Physics-Inf. DMDc & $\mathbf{2.69{\times}10^{-9}}$ & $\mathbf{4.13{\times}10^{-8}}$ & 100\% (0.0283) & 100\% (0.0285) & 100\% (0.0295) & 100\% (0.0306) \\
 \midrule
-CartPole & DMD (no ctrl) & 0.3108 & 0.3130 & 0\% (3.386) & 0\% (3.700) & 0\% (3.700) & 0\% (3.700) \\
- & DMDc & 0.00151 & 0.0376 & 100\% (0.0155) & 100\% (0.0195) & 100\% (0.0359) & 100\% (0.0650) \\
- & Nonlinear Feat. & \textbf{0.00093} & \textbf{0.0051} & 100\% (0.0154) & 100\% (0.0195) & 100\% (0.0359) & 100\% (0.0647) \\
- & Physics-Inf. DMDc & 0.00138 & 0.0360 & 100\% (0.0154) & 100\% (0.0195) & 100\% (0.0373) & \textbf{100\% (0.0569)} \\
+CartPole & DMD (no ctrl) & 0.3108 & 0.3130 & 0\% (3.386) & 0\% (3.386) & 0\% (3.386) & 0\% (3.386) \\
+ & DMDc & 0.00151 & 0.0376 & 100\% (0.0155) & 100\% (0.0187) & 100\% (0.0339) & 100\% (0.0580) \\
+ & Nonlinear Feat. & \textbf{0.00093} & \textbf{0.0051} & 100\% (0.0154) & 100\% (0.0187) & 100\% (0.0338) & 100\% (0.0577) \\
+ & Physics-Inf. DMDc & 0.00138 & 0.0360 & 100\% (0.0154) & 100\% (0.0188) & 100\% (0.0360) & \textbf{100\% (0.0551)} \\
 \midrule
-Double & DMD (no ctrl) & 1.049 & 1.155 & 0\% (137.79) & 0\% (138.85) & 0\% (138.85) & 0\% (138.85) \\
-Pendulum & DMDc & 0.472 & 20.58 & 0\% (8.030) & 0\% (8.474) & 0\% (8.983) & 0\% (9.663) \\
- & Nonlinear Feat. & \textbf{0.458} & 120.27 & 0\% (31.99) & 0\% (33.05) & 0\% (13.28) & 0\% (11.15) \\
- & Physics-Inf. DMDc & 0.553 & 93.20 & \textbf{100\% (0.053)} & \textbf{100\% (2.533)} & \textbf{90\% (13.36)} & \textbf{70\% (28.73)} \\
+Double & DMD (no ctrl) & 1.049 & 1.155 & 0\% (137.79) & 0\% (137.79) & 0\% (137.79) & 0\% (137.79) \\
+Pendulum & DMDc & 0.472 & 20.58 & 0\% (8.03) & 0\% (8.49) & 0\% (8.88) & 0\% (9.53) \\
+ & Nonlinear Feat. & \textbf{0.458} & 99.66 & 0\% (31.99) & 0\% (39.34) & 0\% (16.15) & 0\% (8.93) \\
+ & Physics-Inf. DMDc & 0.553 & 93.20 & \textbf{100\% (0.053)} & \textbf{100\% (2.577)} & \textbf{100\% (13.38)} & \textbf{70\% (25.01)} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Pendulum}
 
-The Pendulum task serves as the simplest benchmark and provides a useful setting for evaluating model accuracy in isolation. Because the environment does not terminate early, uncontrolled DMD remains active for all 200 simulation steps despite applying no control input. As expected, this results in poor regulation performance and a substantially larger average cost ($258.64$) than the controllable models.
+The Pendulum task serves as the simplest benchmark and provides a useful setting for evaluating model accuracy in isolation. Because the environment does not terminate early, uncontrolled DMD remains active for all 200 simulation steps, with zero trials satisfying the upright criterion. As expected, this results in poor regulation performance and a substantially larger average cost ($258.64$) than the controllable models.
 
-In contrast, DMDc, Nonlinear Features, and Physics-Informed DMDc all achieve perfect stabilization with identical closed-loop costs (Figure~\ref{fig:pendulum}). The primary distinction between these methods therefore appears in prediction accuracy rather than control performance. Incorporating the known kinematic structure of the system produces a dramatic improvement in predictive accuracy. Physics-Informed DMDc reduces the clean one-step RMSE by roughly four orders of magnitude relative to DMDc and decreases the twenty-step rollout error by approximately five orders of magnitude. These results suggest that even a modest amount of physical structure can substantially improve data efficiency and long-horizon prediction quality in simple mechanical systems.
+In contrast, DMDc, Nonlinear Features, and Physics-Informed DMDc all achieve perfect stabilization with identical closed-loop costs (Figure~\ref{fig:pendulum}). The primary distinction between these methods therefore appears in prediction accuracy rather than control performance. Incorporating the known kinematic structure of the system produces a dramatic improvement in predictive accuracy. Physics-Informed DMDc reduces the clean one-step RMSE by roughly four orders of magnitude relative to DMDc and decreases the twenty-step rollout error by approximately five orders of magnitude. At the fixed training set size, the physics-informed model provides the most accurate clean Pendulum rollouts.
 
 \begin{figure}[H]
 \centering
@@ -158,7 +158,7 @@ CartPole introduces an unstable equilibrium that requires active control to main
 
 All three controllable models achieve perfect stabilization on clean data and produce nearly identical costs (Figure~\ref{fig:cartpole}). In this setting, differences are again more apparent in prediction accuracy than in control performance. The Nonlinear Features model achieves the lowest prediction error, indicating that the trigonometric feature library captures much of the system's nonlinear behavior. Physics-Informed DMDc performs similarly and provides a modest improvement over standard DMDc.
 
-The robustness experiments reveal a more meaningful distinction between methods. While all three controllable models maintain 100\% survival across 2\%, 5\%, and 7\% noise, Physics-Informed DMDc achieves the lowest prediction error at 5\%--7\% noise and a noticeably lower control cost at 7\% observation noise ($0.0569$ vs.\ $0.0647$--$0.0650$). This suggests that incorporating physically motivated structure helps regularize the learned dynamics and reduces sensitivity to measurement uncertainty.
+The robustness experiments reveal a more meaningful distinction between methods. While all three controllable models maintain 100\% survival across 2\%, 5\%, and 7\% noise, Physics-Informed DMDc achieves the lowest prediction error at 5\%--7\% noise and a noticeably lower control cost at 7\% observation noise ($0.0551$ vs.\ $0.0577$--$0.0580$). This suggests that incorporating physically motivated structure helps regularize the learned dynamics and reduces sensitivity to measurement uncertainty.
 
 \begin{figure}[H]
 \centering
@@ -171,24 +171,24 @@ The robustness experiments reveal a more meaningful distinction between methods.
 
 The Double Pendulum presents the most challenging identification problem considered in this study and highlights the practical value of incorporating physical structure into the learning process. The system contains strong nonlinear interactions and tight coupling between links, making accurate local modeling significantly more difficult than in the previous benchmarks.
 
-Although all three controllable approaches achieve similar one-step prediction accuracy, their closed-loop behavior differs dramatically (Figure~\ref{fig:double}). Physics-Informed DMDc is the only learned model that successfully stabilizes the system, achieving 100\% survival across all test trials and maintaining a low control cost. In contrast, both DMDc and the Nonlinear Features model fail in every trial.
+Under the original training protocol, the three controllable models have similar clean one-step RMSE, but their closed-loop results differ (Figure~\ref{fig:double}). Physics-Informed DMDc achieves 100\% survival and upright stabilization on clean trials. The original DMDc and Nonlinear Features controllers fail in every trial.
 
-This result illustrates an important distinction between prediction accuracy and control utility. While unconstrained regression can produce reasonable short-horizon predictions, small errors in the learned dynamics may lead to inaccurate equilibrium linearizations. Because LQR controller design depends critically on the local Jacobian matrices $(A,B)$, these errors can prevent successful stabilization even when prediction metrics appear competitive. Embedding physically meaningful structure into the model provides a more reliable representation of the local dynamics needed for feedback control.
+Open-loop rollout performance follows a different ranking. Physics-Informed DMDc diverges in 13 of 15 clean held-out 20-step rollouts, while ordinary DMDc completes all 15. Closed-loop LQR performance depends on the model near upright, where the controller operates. In a follow-up sensitivity check, we fitted ordinary DMDc to the 799 of 2,135 training transitions with both joint angles within $0.1$ rad of upright at the start and end. That fit met the upright criterion in 10 of 10 trials under the same clean control protocol. This result shows how training coverage affects the baseline comparison.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.76\linewidth]{double_pendulum_comparison.png}
-\caption{Double Pendulum: Physics-Informed DMDc is the only learned model achieving 100\% clean closed-loop stabilization.}
+\caption{Double Pendulum prediction and control under the original training protocol.}
 \label{fig:double}
 \end{figure}
 
 \subsection{Robustness to Gaussian Observation Noise}
 
-Adding Gaussian observation noise exposes a clear trade-off between model flexibility and robustness (Figure~\ref{fig:summary}). For the Pendulum system, Physics-Informed DMDc consistently achieves the lowest prediction error across all noise levels. The performance gap becomes increasingly apparent as noise increases, indicating that the physically constrained formulation remains less sensitive to corrupted observations.
+Adding Gaussian observation noise exposes a clear trade-off between model flexibility and robustness (Figure~\ref{fig:summary}). For the Pendulum system, Physics-Informed DMDc achieves the lowest 20-step rollout RMSE at every noise level and the lowest one-step RMSE at every level except 1\%.
 
-A similar trend emerges in the CartPole experiments. Although all controllable models maintain 100\% survival through 7\% observation noise, Physics-Informed DMDc achieves the lowest prediction RMSE at 5\% and 7\% noise ($0.00190$ vs.\ $0.00449$--$0.00470$) and the lowest regulation cost at 7\% noise ($0.0569$ vs.\ $0.0647$--$0.0650$). This result suggests that the combination of physical structure and integral differentiation acts as a strong regularizer against measurement uncertainty.
+A similar trend emerges in the CartPole experiments. Although all controllable models maintain 100\% survival through 7\% observation noise, Physics-Informed DMDc achieves the lowest prediction RMSE at 5\% and 7\% noise ($0.00190$ vs.\ $0.00449$--$0.00470$) and the lowest regulation cost at 7\% noise ($0.0551$ vs.\ $0.0577$--$0.0580$). This result suggests that the combination of physical structure and integral differentiation acts as a strong regularizer against measurement uncertainty.
 
-The Double Pendulum highlights the benefit of four-step integral differentiation even more clearly. While DMDc and Nonlinear Features fail on every trial at every noise level (0\% survival), Physics-Informed DMDc maintains 100\% survival at 2\% noise, 90\% survival at 5\% noise, and 70\% survival at 7\% noise. Rather than amplifying velocity noise via single-step finite differences, integrating across four steps preserves the equilibrium $(A, B)$ structure well enough for LQR stabilization even under substantial observation noise.
+On Double Pendulum, the four-step Physics-Informed DMDc model maintains 100\% survival through 5\% noise and 70\% survival at 7\% noise. It satisfies the final upright criterion in every trial at 0\% and 1\% noise, and in zero trials at 2\%, 5\%, and 7\% noise. DMDc and Nonlinear Features have 0\% survival across all noise levels. The sweep varies training and feedback noise together, so these results describe their combined effect.
 
 \begin{figure}[H]
 \centering
@@ -199,11 +199,11 @@ The Double Pendulum highlights the benefit of four-step integral differentiation
 
 \section{Conclusion}
 
-This study compared four data-driven modeling approaches across three mechanical control benchmarks of increasing difficulty. The results demonstrate that accounting for control inputs through DMDc is essential when the objective is closed-loop stabilization, particularly for inherently unstable systems such as CartPole and Double Pendulum.
+This study compared four data-driven modeling approaches across three mechanical control benchmarks of increasing difficulty. In these experiments, incorporating control inputs allowed the learned models to support feedback synthesis. The uncontrolled DMD baseline did not stabilize any of the three benchmarks.
 
 Among the learned approaches, nonlinear feature regression often achieved the lowest prediction error on clean data, highlighting the benefits of introducing richer representations of the system dynamics. However, increased model flexibility did not always translate into improved control performance, especially as system complexity and observation noise increased.
 
-Across all experiments, Physics-Informed DMDc provided the strongest overall combination of prediction accuracy, robustness, and control performance. By incorporating rigid-body kinematics, Euler--Lagrange-inspired structure, and four-step integral differentiation into the identification process, the method achieved substantially lower prediction error on Pendulum, maintained the lowest CartPole prediction error and control cost under 7\% observation noise, and was the only learned model capable of stabilizing the Double Pendulum across clean and noisy conditions.
+Physics-Informed DMDc reduced prediction error on Pendulum and achieved the lowest CartPole prediction error and control cost under 7\% observation noise among the four models. On Double Pendulum, it was the only model from the original training protocol to meet the upright criterion in clean trials and at 1\% noise. The near-upright DMDc refit shows that ordinary DMDc can also stabilize the clean system with training data restricted to the operating region.
 
 Taken together, the results suggest that embedding even modest amounts of physical knowledge into data-driven models can significantly improve their usefulness for feedback control. Future work could investigate more sophisticated physics-informed feature libraries, noise-aware derivative estimation methods, and extensions to higher-dimensional robotic systems.
 
@@ -215,7 +215,7 @@ Taken together, the results suggest that embedding even modest amounts of physic
 \appendix
 \section{Linear-Quadratic Regulator (LQR) Formulation}
 
-To synthesize a feedback controller from any learned controllable model, we linearize its one-step map around the upright equilibrium $(x_{\text{ref}} = 0, u_{\text{ref}} = 0)$ via central finite differences to obtain the discrete-time state-space matrices $(A, B)$:
+For a fitted nonlinear model, central finite differences around the upright reference $(x_{\text{ref}} = 0, u_{\text{ref}} = 0)$ give the discrete-time state-space matrices $(A,B)$. Linear DMDc supplies these matrices directly. The resulting local model is
 \[
 x_{k+1} \approx A x_k + B u_k.
 \]
