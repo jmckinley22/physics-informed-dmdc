@@ -25,7 +25,20 @@ python -m pytest -q
 python experiments/run_all.py --output results
 ```
 
-The runner writes comparison plots to `results/figures/` and two CSVs to `results/tables/`.
+## Code and result changes
 
-- `prediction_metrics.csv` reports one-step RMSE, 20-step rollout RMSE, and the fraction of rollouts aborted for divergence. Each rollout contributes at most 100 RMSE before aggregation.
-- `control_metrics.csv` reports full-horizon survival, upright stabilization, mean steps, and mean per-step cost. A trial counts as stabilized if it survives and every pole stays within 0.1 rad of upright and 0.5 rad/s of zero angular speed for the final 20 steps. Controllers share initial conditions and per-episode standard-normal noise draws.
+- [Controller evaluation](src/control.py) pairs initial conditions and per-episode observation noise across controllers. [Control metrics](results/tables/control_metrics.csv) distinguish full-horizon survival from upright stabilization. Stabilization requires completing the trial and keeping each pole joint within 0.1 rad of upright and 0.5 rad/s of zero angular speed over the final 20 steps.
+- The [experiment runner](experiments/run_all.py) caps each 20-step rollout at 100 RMSE before aggregation. [Prediction metrics](results/tables/prediction_metrics.csv) report the divergence rate separately. Rerunning the experiment also regenerates the four comparison plots in [results/figures](results/figures/).
+- The [submission PDF](output/pdf/short_report.pdf) and its [LaTeX source](report/short_report.tex) reflect the regenerated results. The [regression tests](tests/test_experiment_metrics.py) verify the paired trials, rollout cap, and stabilization metric.
+
+## PowerPoint and presentation PDF
+
+The [PowerPoint source](report/Data_Driven_DMDc_Presentation.pptx) and the existing presentation PDF export still show the earlier results. Apply these edits to the PowerPoint, replace the plots on slides 7–10 with the regenerated versions, then re-export `Data_Driven_DMDc_Presentation.pdf`.
+
+| Slides | Requested change |
+| --- | --- |
+| 4 and 10 | Describe the four-step fit as part of the physics-informed method. Attribute the results to the complete model under the tested protocol, and qualify the conclusion by benchmark and metric. |
+| 6 and 11 | On slide 6, describe paired control trials, the per-rollout RMSE cap, the divergence rate, and the separate survival and upright metrics. State that fitting noise and feedback noise vary together and that some Double Pendulum training episodes ended early. On both slides, say that linear DMDc supplies its fitted matrices directly and nonlinear models use finite differences. |
+| 7 · Pendulum | Uncontrolled DMD completes every trial and stabilizes none. Its mean cost is 258.64 at every tested noise level. Physics-informed DMDc has the lowest 20-step rollout RMSE at every noise level. Nonlinear Features has the lowest one-step RMSE at 1% noise. |
+| 8 · CartPole | At 7% noise, the physics-informed model stabilizes every trial and has a mean cost of 0.0551, compared with 0.0577–0.0580 for the other controllable models. |
+| 9 · Double Pendulum | The physics-informed model stabilizes all clean and 1%-noise trials under the original training protocol. At 2%, 5%, and 7% noise, survival is 100%, 100%, and 70%, and zero trials meet the final upright criterion. In clean prediction it diverges on 13 of 15 rollouts. Ordinary DMDc completes all 15 rollouts and stabilizes 10 of 10 clean control trials in a follow-up fit using near-upright transitions. |
