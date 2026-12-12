@@ -11,7 +11,7 @@ def wrap_angle(theta: np.ndarray | float) -> np.ndarray | float:
     return float(wrapped) if np.ndim(theta) == 0 else wrapped
 
 
-def _angle_indices(env_name: str) -> tuple[int, ...]:
+def angle_indices(env_name: str) -> tuple[int, ...]:
     if env_name == "pendulum":
         return (0,)
     if env_name == "cartpole":
@@ -48,7 +48,7 @@ class BaseModel:
     def __init__(self, env_name: str, dt: float) -> None:
         self.env_name = env_name
         self.dt = float(dt)
-        self.angle_idx = _angle_indices(env_name)
+        self.angle_idx = angle_indices(env_name)
         self.state_dim = {"pendulum": 2, "cartpole": 4, "double_pendulum": 6}[env_name]
         self.action_dim = 1
 
