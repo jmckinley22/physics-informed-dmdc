@@ -32,5 +32,5 @@ python experiments/run_all.py --output results
 
 ## Report and presentation
 
-- The short report presents the experimental protocol, results, and near-upright Double Pendulum refit. [Short report PDF](output/pdf/short_report.pdf) · [LaTeX source](report/short_report.tex)
+- The final report presents the experimental protocol, results, and near-upright Double Pendulum refit. [Final report PDF](output/pdf/final_report.pdf) · [LaTeX source](report/short_report.tex)
 - The 11-slide presentation shows the benchmark plots and distinguishes upright stabilization from survival under observation noise. [Presentation PDF](output/pdf/Data_Driven_DMDc_Presentation.pdf) · [Editable PowerPoint](report/Data_Driven_DMDc_Presentation.pptx)

@@ -46,7 +46,7 @@ tmp/
 /output/*
 !/output/pdf/
 /output/pdf/*
-!/output/pdf/short_report.pdf
+!/output/pdf/final_report.pdf
 !/output/pdf/Data_Driven_DMDc_Presentation.pdf
 /results/*
 !/results/figures/
