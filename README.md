@@ -2,28 +2,29 @@
 
 This repository compares **four modeling approaches** across **three mechanical control environments**, evaluating open-loop prediction, simple LQR feedback control, and robustness to Gaussian observation noise.
 
-## Modeling Approaches (`src/models.py`)
+## Modeling approaches
 
 1. **DMD (no control)**: $x_{k+1} = A x_k$ via truncated SVD. Cannot choose actions ($u_k = 0$).
 2. **DMDc**: $x_{k+1} = A x_k + B u_k$ via truncated SVD on $[X; U]$.
 3. **Nonlinear Features**: $x_{k+1} = W \phi(x_k, u_k)$ via ridge-stabilized least squares on trigonometric and state-action features.
 4. **Physics-Informed DMDc** uses four-step average accelerations and rigid-body Euler–Lagrange features to fit the velocity dynamics. It advances positions with semi-implicit Euler for Pendulum and trapezoidal integration for the MuJoCo environments.
 
-## Environments (`src/envs.py`)
+## Environments
 
 1. **Pendulum** (`Pendulum-v1`, $\Delta t = 0.05\text{ s}$)
 2. **CartPole** (`InvertedPendulum-v5`, $\Delta t = 0.04\text{ s}$)
 3. **Double Pendulum** (`InvertedDoublePendulum-v5`, $\Delta t = 0.05\text{ s}$)
 
-## Quick Start
+## Reproduce the experiments
+
+Install the pinned dependencies with Python 3.11 or later and open the notebook in JupyterLab.
 
 ```bash
-# Run regression tests
-python -m pytest -q
-
-# Run all 4 models x 3 environments (clean + Gaussian noise + control) and generate plots
-python experiments/run_all.py --output results
+python -m pip install -r requirements.txt
+jupyter lab dmdc_experiments.ipynb
 ```
+
+Run all cells in [the notebook](dmdc_experiments.ipynb) to run the three regression checks and reproduce the full prediction and control benchmark. The notebook displays the results and writes new CSVs and plots to `output/notebook-results/`. The submitted results are in `results/`.
 
 ## Evaluation and outputs
 
